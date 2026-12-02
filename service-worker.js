@@ -1,5 +1,5 @@
 "use strict";
-const PREFIX="condominio-minimo-facile-shell-",CACHE=PREFIX+"v1.2-module37-fix1";
+const PREFIX="condominio-minimo-facile-shell-",CACHE=PREFIX+"v1.2-module37-simple1";
 const ASSETS=["./","./index.html","./manifest.webmanifest","./icons/icon-192.png","./icons/icon-512.png","./icons/maskable-512.png","./icons/apple-touch-icon.png"];
 const urls=ASSETS.map(p=>new URL(p,self.registration.scope).href);
 self.addEventListener("install",event=>{event.waitUntil((async()=>{const cache=await caches.open(CACHE);await cache.addAll(urls.map(url=>new Request(url,{cache:"reload"})))})())});
