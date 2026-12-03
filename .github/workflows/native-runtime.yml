@@ -1,0 +1,79 @@
+name: Native runtime smoke (synthetic data)
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'native/**'
+      - 'index.html'
+      - '.github/workflows/native-runtime.yml'
+permissions:
+  contents: read
+jobs:
+  android-runtime:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install Pillow==11.3.0
+      - run: |
+          cd native
+          npm install --no-audit --no-fund
+          npm run android
+          CMF_SMOKE_ONLY=1 node smoke/prepare.mjs
+          npx cap copy android
+          cd android
+          ./gradlew --no-daemon assembleDebug
+      - name: Enable KVM group access
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          script: bash native/smoke/android.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: native-runtime-android-results
+          path: native-smoke-android-*.json
+  ios-runtime:
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install Pillow==11.3.0
+      - run: ruby -rxcodeproj -e 'puts Xcodeproj::VERSION' || gem install xcodeproj --no-document --user-install
+      - run: |
+          cd native
+          npm install --no-audit --no-fund
+          npm run ios
+          CMF_SMOKE_ONLY=1 node smoke/prepare.mjs
+          npx cap copy ios
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build-ios CODE_SIGNING_ALLOWED=NO build
+      - run: bash native/smoke/ios.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: native-runtime-ios-results
+          path: native-smoke-ios-*.json

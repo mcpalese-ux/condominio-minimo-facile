@@ -1,0 +1,34 @@
+import {Capacitor} from "@capacitor/core";
+import {Filesystem,Directory,Encoding} from "@capacitor/filesystem";
+const file="cmf-smoke-result.json";
+const check=(condition,label)=>{if(!condition)throw Error(label);checks.push(label)};
+const checks=[];
+async function report(value){await Filesystem.writeFile({path:file,directory:Directory.Cache,encoding:Encoding.UTF8,data:JSON.stringify(value)})}
+(async()=>{try{
+ check(Capacitor.isNativePlatform(),"native runtime");
+ check(globalThis.CMFNative?.ready(),"secure context and WebCrypto");
+ check(Capacitor.isPluginAvailable("CMFDocuments"),"native document plugin registered");
+ check(!storageBlocked&&!demoMode,"archive writable and not demo");
+ check(!navigator.serviceWorker?.controller,"no PWA service worker in native app");
+ const units=[{id:"smoke-a",interior:"1",owner:"Smoke A",phone:"",shares:null},{id:"smoke-b",interior:"2",owner:"Smoke B",phone:"",shares:null}];
+ const expense={id:"smoke-e",description:"Pulizia test",category:"Pulizia",date:"2026-03-01",cents:10000,method:"equal",paidDate:null,allocations:allocate(10000,"equal",units)};
+ const payment={id:"smoke-p",unitId:"smoke-a",owner:"Smoke A",interior:"1",date:"2026-03-02",cents:2000,method:"Bonifico",note:"",rateId:null,expenseAllocations:[{expenseId:"smoke-e",cents:2000}]};
+ const bytes=Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a0yQAAAAASUVORK5CYII="),c=>c.charCodeAt(0));
+ const ctx=docContext(),existing=await docRead(ctx),first=!appData.condominio;
+ if(first){
+   check(existing.length===0,"fresh synthetic archive");
+   saveData({...defaults(),condominio:{name:"CMF native smoke",address:"",year:2026},units,expenses:[expense],payments:[payment]});
+   await docWrite(ctx,{kind:"add",docs:[{id:"smoke-file",title:"Foto test",name:"test.png",category:"Altro",expenseId:"smoke-e",type:"image/png",size:bytes.length,createdAt:"2026-03-02T10:00:00.000Z",blob:new Blob([bytes],{type:"image/png"})}]});
+ }else check(appData.condominio.name==="CMF native smoke","synthetic archive after process restart");
+ check(appData.units.length===2&&appData.units.every(u=>u.shares===null),"unknown shares preserved");
+ const model=accountingFor(appData,2026);check(model.spent===10000&&model.received===2000&&model.rows[0].balance===3000,"accounting and residual");
+ const rows=await docRead(ctx);check(rows.length===1&&rows[0].id==="smoke-file","IndexedDB attachment");
+ check(new Uint8Array(await rows[0].blob.arrayBuffer()).every((v,i)=>v===bytes[i])&&rows[0].blob.size===bytes.length,"attachment bytes preserved");
+ const password="Only synthetic CI test 2026!",encrypted=await secureEncrypt(await securePack(appData,rows),password);
+ check(!encrypted.includes("Smoke A"),"encrypted envelope");
+ let rejected=false;try{await secureDecrypt(encrypted,"wrong password")}catch{rejected=true}check(rejected,"wrong password rejected");
+ const decoded=await secureUnpack(await secureDecrypt(encrypted,password));
+ check(JSON.stringify(decoded.data)===JSON.stringify(appData)&&decoded.docs.length===1,"PWA-compatible encrypted backup round trip");
+ check(new Uint8Array(await decoded.docs[0].blob.arrayBuffer()).every((v,i)=>v===bytes[i]),"restored attachment bytes");
+ await report({ok:true,phase:first?"first":"restart",checks,platform:Capacitor.getPlatform()});
+}catch(e){try{await report({ok:false,error:String(e),checks,platform:Capacitor.getPlatform()})}catch{}}})();
