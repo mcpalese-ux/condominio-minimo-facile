@@ -37,8 +37,10 @@ if platform=="ios":
     if commercial:
         (app/"CMFLicensePlugin.swift").unlink(missing_ok=True)
         docs=app/"CMFDocumentsPlugin.swift"
-        docs.write_text(docs.read_text().replace("; bridge?.registerPluginInstance(CMFLicensePlugin())",""))
+        docs.write_text(docs.read_text().replace("CMFLicensePlugin()","CMFCommercialEntitlements()"))
+        shutil.copyfile(here/"platform/CMFCommercialEntitlements.swift",app/"CMFCommercialEntitlements.swift")
     else:
+        (app/"CMFCommercialEntitlements.swift").unlink(missing_ok=True)
         shutil.copyfile(here/"platform/CMFLicensePlugin.swift",app/"CMFLicensePlugin.swift")
     scene=app/"SceneDelegate.swift"
     if scene.exists():
@@ -73,14 +75,14 @@ elif platform=="android":
     if commercial:
         (src/"CMFLicensePlugin.java").unlink(missing_ok=True)
         main=src/"MainActivity.java"
-        main.write_text(main.read_text().replace("        registerPlugin(CMFLicensePlugin.class);\n",""))
+        main.write_text(main.read_text().replace("CMFLicensePlugin.class","CMFCommercialEntitlements.class"))
+        shutil.copyfile(here/"platform/CMFCommercialEntitlements.java",src/"CMFCommercialEntitlements.java")
     else:
+        (src/"CMFCommercialEntitlements.java").unlink(missing_ok=True)
         shutil.copyfile(here/"platform/CMFLicensePlugin.java",src/"CMFLicensePlugin.java")
     gradle=here/"android/app/build.gradle"
     text=gradle.read_text()
-    if commercial:
-        gradle.write_text("".join(line for line in text.splitlines(keepends=True) if "com.android.billingclient:billing:" not in line))
-    elif "com.android.billingclient:billing:" not in text:
+    if "com.android.billingclient:billing:" not in text:
         if "dependencies {" not in text: raise RuntimeError("Gradle dependency anchor missing")
         gradle.write_text(text.replace("dependencies {","dependencies {\n    implementation 'com.android.billingclient:billing:8.0.0'",1))
     manifest=app/"AndroidManifest.xml"

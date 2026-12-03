@@ -14,6 +14,13 @@ else
   license ||= group.new_file("CMFLicensePlugin.swift")
   target.source_build_phase.add_file_reference(license, true)
 end
+entitlements = group.files.find { |f| f.path == "CMFCommercialEntitlements.swift" }
+if commercial
+  entitlements ||= group.new_file("CMFCommercialEntitlements.swift")
+  target.source_build_phase.add_file_reference(entitlements, true)
+else
+  entitlements.remove_from_project if entitlements
+end
 project.save
 
 # Separate shared local StoreKit scheme; never modify the default App scheme.
