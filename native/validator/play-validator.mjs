@@ -7,15 +7,17 @@ const id=x=>typeof x==="string"&&/^[a-f0-9]{64}$/.test(x);
 export function createRegistry(path){
  const db=new DatabaseSync(path);
  db.exec("CREATE TABLE IF NOT EXISTS claims (token_hash TEXT PRIMARY KEY, owner TEXT NOT NULL, state TEXT NOT NULL)");
+ db.exec("CREATE TABLE IF NOT EXISTS issuance (owner TEXT NOT NULL, device TEXT NOT NULL, seq INTEGER NOT NULL, PRIMARY KEY(owner,device))");
+ const advance=db.prepare("INSERT INTO issuance VALUES (?,?,1) ON CONFLICT(owner,device) DO UPDATE SET seq=seq+1 RETURNING seq");
  const get=db.prepare("SELECT owner,state FROM claims WHERE token_hash=?");
  const insert=db.prepare("INSERT INTO claims VALUES (?,?,?) ON CONFLICT(token_hash) DO UPDATE SET state=excluded.state");
- return {close:()=>db.close(),record(hash,owner,state){
+ return {close:()=>db.close(),record(hash,owner,state,device){
   db.exec("BEGIN IMMEDIATE");
   try{
    const row=get.get(hash);
    if(row&&row.owner!==owner)throw Error("receipt already bound");
    if(row?.state==="revoked"&&state==="purchased")throw Error("revoked receipt cannot reactivate");
-   insert.run(hash,owner,state);db.exec("COMMIT");
+   insert.run(hash,owner,state);const seq=advance.get(owner,device).seq;db.exec("COMMIT");return seq;
   }catch(e){db.exec("ROLLBACK");throw e}
  }};
 }
@@ -44,14 +46,14 @@ export async function reconcile({lookup,registry,privateKey,token,owner,device,n
  if(purchase.purchaseType!==undefined)throw Error("non-production purchase");
  const tokenHash=digest(token);
  if(purchase.purchaseState===1){
-  registry.record(tokenHash,owner,"revoked");
-  const payload={v:1,iss:"cmf-play",package:PACKAGE,product:PRODUCT,owner,device,tokenHash,status:"revoked",iat:now,exp:now+MAX_AGE,jti:randomUUID()};
+  const seq=registry.record(tokenHash,owner,"revoked",device);
+  const payload={v:1,iss:"cmf-play",package:PACKAGE,product:PRODUCT,owner,device,tokenHash,seq,status:"revoked",iat:now,exp:now+MAX_AGE,jti:randomUUID()};
   return {status:"revoked",lease:null,revocation:signed(payload,privateKey)};
  }
  if(purchase.purchaseState===2)return {status:"pending",lease:null};
  if(purchase.purchaseState!==0||purchase.consumptionState!==0||purchase.acknowledgementState!==1||purchase.quantity!==1)throw Error("purchase not eligible");
- registry.record(tokenHash,owner,"purchased");
- const payload={v:1,iss:"cmf-play",package:PACKAGE,product:PRODUCT,owner,device,tokenHash,status:"purchased",iat:now,exp:now+MAX_AGE,jti:randomUUID()};
+ const seq=registry.record(tokenHash,owner,"purchased",device);
+ const payload={v:1,iss:"cmf-play",package:PACKAGE,product:PRODUCT,owner,device,tokenHash,seq,status:"purchased",iat:now,exp:now+MAX_AGE,jti:randomUUID()};
  return {status:"purchased",lease:signed(payload,privateKey)};
 }
 export function verifyLease(lease,{publicKey,owner,device,now=Date.now()}){
@@ -61,6 +63,6 @@ export function verifyLease(lease,{publicKey,owner,device,now=Date.now()}){
   const bytes=Buffer.from(parts[0],"base64url"),signature=Buffer.from(parts[1],"base64url");
   if(!verify("sha256",bytes,publicKey,signature))return false;
   const p=JSON.parse(bytes.toString("utf8"));
-  return p.v===1&&p.iss==="cmf-play"&&p.package===PACKAGE&&p.product===PRODUCT&&p.status==="purchased"&&id(owner)&&id(device)&&p.owner===owner&&p.device===device&&id(p.tokenHash)&&Number.isSafeInteger(p.iat)&&Number.isSafeInteger(p.exp)&&p.iat<=now&&now<p.exp&&p.exp-p.iat===MAX_AGE;
+  return p.v===1&&p.iss==="cmf-play"&&p.package===PACKAGE&&p.product===PRODUCT&&p.status==="purchased"&&id(owner)&&id(device)&&p.owner===owner&&p.device===device&&id(p.tokenHash)&&Number.isSafeInteger(p.seq)&&p.seq>0&&Number.isSafeInteger(p.iat)&&Number.isSafeInteger(p.exp)&&p.iat<=now&&now<p.exp&&p.exp-p.iat===MAX_AGE;
  }catch{return false}
 }

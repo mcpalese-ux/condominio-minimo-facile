@@ -71,7 +71,7 @@ final class CMFOfflineEntitlement {
   JSONObject p=new JSONObject(new String(bytes,StandardCharsets.UTF_8));
   if(p.getInt("v")!=1||!"cmf-play".equals(p.getString("iss"))||!PACKAGE.equals(p.getString("package"))||!PRODUCT.equals(p.getString("product"))||!owner.equals(p.getString("owner"))||!deviceId().equals(p.getString("device"))||!p.getString("tokenHash").matches("[a-f0-9]{64}"))throw new GeneralSecurityException("invalid scope");
   String status=p.getString("status");if(!"purchased".equals(status)&&!"revoked".equals(status))throw new GeneralSecurityException("invalid status");
-  long iat=p.getLong("iat"),exp=p.getLong("exp");if(iat<=0||exp-iat!=MAX_AGE)throw new GeneralSecurityException("invalid duration");
+  long iat=p.getLong("iat"),exp=p.getLong("exp");if(p.getLong("seq")<=0||iat<=0||exp-iat!=MAX_AGE)throw new GeneralSecurityException("invalid duration");
   return p;
  }
  // Only a future authenticated native transport may call this; never exposed as a plugin method.
@@ -80,10 +80,10 @@ final class CMFOfflineEntitlement {
   if(boot<0||p.getLong("iat")>now+SKEW||p.getLong("exp")<=now)throw new GeneralSecurityException("invalid time");
   JSONObject previous=read();
   if(previous!=null){
-   if(p.getLong("iat")<=previous.getLong("iat"))throw new GeneralSecurityException("stale authorization");
+   if(p.getLong("seq")<=previous.getLong("seq")||p.getLong("iat")<previous.getLong("iat"))throw new GeneralSecurityException("stale authorization");
    if("revoked".equals(previous.getString("status"))&&previous.getString("tokenHash").equals(p.getString("tokenHash"))&&"purchased".equals(p.getString("status")))throw new GeneralSecurityException("revoked token");
   }
-  write(new JSONObject().put("lease",lease).put("owner",authenticatedOwner).put("iat",p.getLong("iat")).put("status",p.getString("status")).put("tokenHash",p.getString("tokenHash")).put("wall",now).put("elapsed",elapsed).put("boot",boot));
+  write(new JSONObject().put("lease",lease).put("owner",authenticatedOwner).put("seq",p.getLong("seq")).put("iat",p.getLong("iat")).put("status",p.getString("status")).put("tokenHash",p.getString("tokenHash")).put("wall",now).put("elapsed",elapsed).put("boot",boot));
  }
  synchronized boolean active(){
   try{
