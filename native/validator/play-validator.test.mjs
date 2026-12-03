@@ -41,3 +41,23 @@ test("Google adapter makes only fixed read request and rejects HTTP failures",as
  }});
  await assert.rejects(lookup("a/b"),/unavailable/);
 });
+
+test("signed offline lease has exact owner, device, product, time and cannot be restored by altered payload",async()=>{
+ const registry=createRegistry(":memory:");
+ try{
+  const args={privateKey,owner,device,token:"synthetic-offline",now,registry,lookup:async()=>valid};
+  const {lease}=await reconcile(args), verifyArgs={publicKey,owner,device,now};
+  assert.equal(verifyLease(lease,{...verifyArgs,now:now-1}),false);
+  assert.equal(verifyLease(lease,{...verifyArgs,now:now+MAX_AGE-1}),true);
+  assert.equal(verifyLease(lease,{...verifyArgs,now:now+MAX_AGE}),false);
+  assert.equal(verifyLease(lease,{...verifyArgs,owner:"c".repeat(64)}),false);
+  const [body,sig]=lease.split("."), payload=JSON.parse(Buffer.from(body,"base64url").toString("utf8"));
+  for(const delta of [{product:"other"},{status:"revoked"},{exp:now+MAX_AGE*2},{seq:999}]){
+   const altered=Buffer.from(JSON.stringify({...payload,...delta})).toString("base64url")+"."+sig;
+   assert.equal(verifyLease(altered,verifyArgs),false);
+  }
+  const next=await reconcile({...args,now:now+1000,device:"d".repeat(64)});
+  assert.equal(verifyLease(next.lease,{...verifyArgs,now:now+1000}),false);
+  assert.equal(verifyLease(next.lease,{...verifyArgs,device:"d".repeat(64),now:now+1000}),true);
+ }finally{registry.close()}
+});

@@ -1,0 +1,23 @@
+# Licenze FREE/PRO – completamento di test e scelta architetturale
+
+Data: 3 dicembre 2026. Base: 40978644841b0caf9bf179f4c5e82f5a72b0806c. Nessun costo autorizzato, acquisto reale, pubblicazione, nuovo modulo gestionale, modifica archivio o backup.
+
+## Apple
+Usare StoreKitTest/SKTestSession con configurazione locale esplicita, senza App Store Connect. XCTest Debug simulatore prova acquisto esterno simulato, verifica transazione .xcode non consumabile, rilettura currentEntitlements (equivalente al controllo locale del ripristino) e rimborso. Non chiama Product.purchase() o AppStore.sync(). Non certifica acquisto/restore remoto, pending, reinstallazione o offline fisico. Release non contiene target/test/config. L'app commerciale resta read-only per licenze production verificate e senza acquisti nuovi.
+
+## Android
+Il simulatore debug nativo è isolato dalla release, usa HMAC Android Keystore e prova offline, pending, annullamento, acquisto ripetuto idempotente, rimborso, riacquisto, revoca e conservazione dati. Il validatore locale SQLite/RSA/ECDSA è prototipo senza endpoint: prova vincoli account/dispositivo/token, anti-replay, scadenza sette giorni, revoca, alterazione e rete assente. Non prova cache nativa commerciale end-to-end: chiave RSA fidata vuota, trasporto assente, gate JavaScript Android fail-closed. Nessun launchBillingFlow, acknowledge o acquisto reale aggiunto. Play Billing Lab richiede configurazione Console e license tester; non attivare senza autorizzazione.
+
+## Valutazione costi e sicurezza
+| Opzione | Costi infrastruttura | Limiti |
+|---|---|---|
+| Apple StoreKit 2 nativo | Nessun backend gestionale dedicato | Account sviluppatore e condizioni store in futuro; transazioni e revoche verificate da StoreKit; offline fisico da provare |
+| Android client-only | Nessun server dedicato | Verifica firma locale e query Play possibili, ma maggiore rischio di manomissione/replay, minore controllo revoche; non equiparare al backend verificato |
+| Android validatore separato su infrastruttura già disponibile o free tier | Possibile zero costo incrementale, non garantito | Richiede endpoint TLS, credenziali Google protette, identità licenza, persistenza, acknowledgments idempotenti, riconciliazione/rate limit e monitoraggio; nessun dato contabile o documentale trasmesso |
+
+**Proposta:** mantenere offline l'archivio monoutente, usare StoreKit 2 nativo per Apple; per Android preferire validatore licenze minimo su infrastruttura esistente solo dopo approvazione e verifica costo/gestione. Nessun abbonamento utente; 29,99 EUR una tantum. La licenza Android prototipo dura sette giorni dall'ultima verifica, non è un abbonamento; dopo scadenza o reboot secondo policy corrente, PRO commerciale non sarebbe garantito offline. Prima della vendita valutare compromesso fra uso offline e antifrode e comunicarlo. Una revoca remota non è rilevabile istantaneamente offline. Non introdurre un account condominiale, né cloud dei documenti.
+
+## Gate residui
+CI nuovo test Apple e Android/validator; esiti non anticipati. Progettare percorso commerciale testabile senza pagamenti e firma; in futuro sandbox Apple/Play con tester autorizzati, acquisto reale solo dopo autorizzazione separata; verificare restore tra dispositivi stessa piattaforma, pending/revoche, acknowledgment e protezione dopo riavvio. Nessuna attivazione commerciale in questa fase. Nessuna promozione RC.
+
+Fonti: https://developer.apple.com/documentation/storekittest/sktestsession ; https://developer.apple.com/documentation/xcode/setting-up-storekit-testing-in-xcode ; https://developer.android.com/google/play/billing/integrate ; https://developer.android.com/google/play/billing/security ; https://developer.android.com/google/play/billing/test

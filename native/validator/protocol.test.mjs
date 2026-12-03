@@ -34,3 +34,28 @@ test("local protocol proof, replay, expiry, persistent sequence, renewal and rev
   state=0;await assert.rejects(client.refresh(),/revoked/);
  }finally{protocol.close();registry.close();rmSync(folder,{recursive:true,force:true})}
 });
+
+test("offline reference client: no network renewal, expiration and signed revocation fail closed",async()=>{
+ const registry=createRegistry(":memory:");
+ let now=1700000000000,online=true,state=0;
+ const protocol=createProtocol({path:":memory:",authenticate:async a=>a===auth?owner:null,
+ lookup:async()=>{if(!online)throw Error("offline");return {obfuscatedExternalAccountId:owner,productId:PRODUCT,purchaseState:state,consumptionState:0,acknowledgementState:1,quantity:1}},
+ registry,privateKey:issuer.privateKey,clock:()=>now});
+ const cache={},opts={auth,token,privateKey:device.privateKey,publicKey:device.publicKey,issuerKey:issuer.publicKey,clock:()=>now,cache,protocol};
+ try{
+  let client=createLocalClient(opts);
+  assert.equal(await client.refresh(),true);
+  online=false;
+  client=createLocalClient(opts);
+  assert.equal(client.active(),true);
+  await assert.rejects(client.refresh(),/offline/);
+  assert.equal(client.active(),true);
+  now+=MAX_AGE;
+  assert.equal(client.active(),false);
+  online=true;
+  assert.equal(await client.refresh(),true);
+  state=1;
+  assert.equal(await client.refresh(),false);
+  assert.equal(createLocalClient(opts).active(),false);
+ }finally{protocol.close();registry.close()}
+});

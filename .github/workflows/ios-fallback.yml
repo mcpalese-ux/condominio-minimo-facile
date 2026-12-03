@@ -49,7 +49,7 @@ jobs:
   ios-runtime:
     needs: ios-debug
     runs-on: macos-26-intel
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - name: Select compatible Xcode
@@ -145,6 +145,25 @@ jobs:
         run: |
           set -o pipefail
           bash -x native/smoke/ios.sh 2>&1 | tee native-smoke-ios-trace.log
+      - name: Run local StoreKit transaction tests (no real purchase)
+        working-directory: native
+        run: |
+          set -o pipefail
+          # Replace injected synthetic smoke bundle with the normal test web bundle.
+          npm run web
+          npx cap copy ios
+          ruby storekit-tests/prepare.rb
+          device="$(xcrun simctl list devices booted -j | python3 -c 'import json,sys; print(next(x["udid"] for v in json.load(sys.stdin)["devices"].values() for x in v if x["name"].startswith("iPhone") and x["state"]=="Booted"))')"
+          xcodebuild -project ios/App/App.xcodeproj -scheme CMFStoreKitTests -configuration Debug -destination "id=$device" -derivedDataPath build-ios -parallel-testing-enabled NO -only-testing:CMFStoreKitTests/CMFStoreKitTests -resultBundlePath "$RUNNER_TEMP/cmf-storekit.xcresult" CODE_SIGNING_ALLOWED=YES CODE_SIGNING_REQUIRED=YES CODE_SIGN_IDENTITY="-" DEVELOPMENT_TEAM="" test 2>&1 | tee ../native-smoke-ios-storekit.log
+      - name: Upload local StoreKit test evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cmf-local-storekit-test-results
+          path: |
+            native-smoke-ios-storekit.log
+            ${{ runner.temp }}/cmf-storekit.xcresult
+          if-no-files-found: warn
       - name: Collect simulator Security Framework and launch diagnostics
         if: always()
         run: |
