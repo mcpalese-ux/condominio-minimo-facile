@@ -26,9 +26,9 @@ public class CMFLicensePlugin: CAPPlugin, CAPBridgedPlugin {
  }
  private var localStoreEnabled: Bool { debugAllowed && ProcessInfo.processInfo.arguments.contains("--cmf-storekit-local-test") }
  @objc func status(_ call: CAPPluginCall) { if localStoreEnabled { storeTestRestore(call); return }; call.resolve(result(debugAllowed && UserDefaults.standard.bool(forKey:key))) }
- @objc func purchaseTest(_ call: CAPPluginCall) { guard debugAllowed else {call.reject("Test disabilitato.");return}; UserDefaults.standard.set(true,forKey:key);call.resolve(result(true)) }
+ @objc func purchaseTest(_ call: CAPPluginCall) { guard debugAllowed && !localStoreEnabled else {call.reject("Simulazione disabilitata in questa modalità.");return}; UserDefaults.standard.set(true,forKey:key);call.resolve(result(true)) }
  @objc func restoreTest(_ call: CAPPluginCall) { status(call) }
- @objc func resetTest(_ call: CAPPluginCall) { guard debugAllowed else {call.reject("Test disabilitato.");return}; UserDefaults.standard.removeObject(forKey:key);call.resolve(result(false)) }
+ @objc func resetTest(_ call: CAPPluginCall) { guard debugAllowed && !localStoreEnabled else {call.reject("Simulazione disabilitata in questa modalità.");return}; UserDefaults.standard.removeObject(forKey:key);call.resolve(result(false)) }
  @objc func storeTestInfo(_ call: CAPPluginCall) {
   guard localStoreEnabled else {call.resolve(["message":"StoreKit 2 predisposto. Abilita la configurazione StoreKit locale in Xcode e il flag di test; nessun acquisto reale."]);return}
   Task { do { let p = try await Product.products(for:[productID]); call.resolve(["message":p.first?.displayPrice ?? "Prodotto locale non trovato"]) } catch {call.reject("StoreKit non disponibile.")} }
