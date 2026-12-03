@@ -25,7 +25,7 @@ public class CMFLicensePlugin: CAPPlugin, CAPBridgedPlugin {
  #endif
  }
  private var localStoreEnabled: Bool { debugAllowed && ProcessInfo.processInfo.arguments.contains("--cmf-storekit-local-test") }
- @objc func status(_ call: CAPPluginCall) { call.resolve(result(debugAllowed && UserDefaults.standard.bool(forKey:key))) }
+ @objc func status(_ call: CAPPluginCall) { if localStoreEnabled { storeTestRestore(call); return }; call.resolve(result(debugAllowed && UserDefaults.standard.bool(forKey:key))) }
  @objc func purchaseTest(_ call: CAPPluginCall) { guard debugAllowed else {call.reject("Test disabilitato.");return}; UserDefaults.standard.set(true,forKey:key);call.resolve(result(true)) }
  @objc func restoreTest(_ call: CAPPluginCall) { status(call) }
  @objc func resetTest(_ call: CAPPluginCall) { guard debugAllowed else {call.reject("Test disabilitato.");return}; UserDefaults.standard.removeObject(forKey:key);call.resolve(result(false)) }
@@ -40,7 +40,7 @@ public class CMFLicensePlugin: CAPPlugin, CAPBridgedPlugin {
    for await item in Transaction.currentEntitlements {
     if case .verified(let tx)=item, tx.productID==productID, tx.environment == .xcode, tx.revocationDate == nil {entitled=true}
    }
-   UserDefaults.standard.set(entitled,forKey:key);call.resolve(result(entitled,"store-test"))
+   call.resolve(result(entitled,"store-test"))
   }
  }
  @objc func storeTestPurchase(_ call: CAPPluginCall) {
