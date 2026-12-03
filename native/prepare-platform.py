@@ -1,10 +1,13 @@
 from pathlib import Path
-import sys, json, plistlib, xml.etree.ElementTree as ET
+import os, sys, json, plistlib, xml.etree.ElementTree as ET
 from PIL import Image, ImageOps
 
 here=Path(__file__).resolve().parent
 root=here.parent
 platform=sys.argv[1]
+edition=os.environ.get("CMF_EDITION","test")
+if edition not in ("test","commercial"): raise RuntimeError("Unknown edition")
+commercial=edition=="commercial"
 logo=Image.open(root/"icons/icon-512.png").convert("RGBA")
 bg=(18,107,98,255)
 def square(size,alpha=False):
@@ -31,7 +34,12 @@ if platform=="ios":
             splash(w,h).save(f)
     import shutil
     shutil.copyfile(here/"platform/CMFDocumentsPlugin.swift",app/"CMFDocumentsPlugin.swift")
-    shutil.copyfile(here/"platform/CMFLicensePlugin.swift",app/"CMFLicensePlugin.swift")
+    if commercial:
+        (app/"CMFLicensePlugin.swift").unlink(missing_ok=True)
+        docs=app/"CMFDocumentsPlugin.swift"
+        docs.write_text(docs.read_text().replace("; bridge?.registerPluginInstance(CMFLicensePlugin())",""))
+    else:
+        shutil.copyfile(here/"platform/CMFLicensePlugin.swift",app/"CMFLicensePlugin.swift")
     scene=app/"SceneDelegate.swift"
     if scene.exists():
         text=scene.read_text()
@@ -61,10 +69,18 @@ elif platform=="android":
     import shutil
     src=app/"java/it/condominiominimofacile/app"
     if not (src/"MainActivity.java").exists(): raise RuntimeError("Android MainActivity missing")
-    for f in ["MainActivity.java","CMFDocumentsPlugin.java","CMFLicensePlugin.java"]: shutil.copyfile(here/"platform"/f,src/f)
+    for f in ["MainActivity.java","CMFDocumentsPlugin.java"]: shutil.copyfile(here/"platform"/f,src/f)
+    if commercial:
+        (src/"CMFLicensePlugin.java").unlink(missing_ok=True)
+        main=src/"MainActivity.java"
+        main.write_text(main.read_text().replace("        registerPlugin(CMFLicensePlugin.class);\n",""))
+    else:
+        shutil.copyfile(here/"platform/CMFLicensePlugin.java",src/"CMFLicensePlugin.java")
     gradle=here/"android/app/build.gradle"
     text=gradle.read_text()
-    if "com.android.billingclient:billing:" not in text:
+    if commercial:
+        gradle.write_text("".join(line for line in text.splitlines(keepends=True) if "com.android.billingclient:billing:" not in line))
+    elif "com.android.billingclient:billing:" not in text:
         if "dependencies {" not in text: raise RuntimeError("Gradle dependency anchor missing")
         gradle.write_text(text.replace("dependencies {","dependencies {\n    implementation 'com.android.billingclient:billing:8.0.0'",1))
     manifest=app/"AndroidManifest.xml"
