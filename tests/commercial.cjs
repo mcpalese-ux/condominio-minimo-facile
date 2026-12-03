@@ -1,0 +1,8 @@
+"use strict";
+const assert=require("node:assert/strict"),fs=require("node:fs"),os=require("node:os"),path=require("node:path"),{execFileSync}=require("node:child_process");
+const dir=fs.mkdtempSync(path.join(os.tmpdir(),"cmf-commercial-")),out=path.join(dir,"preview");
+try{execFileSync(process.execPath,["scripts/build-commercial.cjs",out,"https://app.example.test/","https://www.example.test/"]);
+for(const f of ["index.html","presentazione.html","privacy.html","condizioni.html","assistenza.html"]){const src=fs.readFileSync(path.join(out,"site",f),"utf8");assert.ok(src.includes('name="robots" content="noindex,nofollow"'));assert.ok(!/<script\b|<form\b/i.test(src));assert.ok(src.includes('href="https://app.example.test/"'));assert.ok(!src.includes('href="./index.html"'));assert.ok(!/https?:\/\/(?!app\.example\.test\/)/.test(src))}
+assert.equal(fs.readFileSync(path.join(out,"app","index.html"),"utf8"),fs.readFileSync("index.html","utf8"));assert.ok(fs.existsSync(path.join(out,"app","service-worker.js")));assert.ok(!fs.existsSync(path.join(out,"site","service-worker.js")));assert.ok(!fs.existsSync(path.join(out,"app","tests")));assert.ok(!fs.existsSync(path.join(out,"app",".github")));assert.ok(fs.readFileSync(path.join(out,"app","_headers"),"utf8").includes("X-Frame-Options: DENY"));
+assert.throws(()=>execFileSync(process.execPath,["scripts/build-commercial.cjs",path.join(dir,"bad"),"https://same.example.test/","https://same.example.test/"],{stdio:"pipe"}));console.log("Commercial preview package and origin isolation verified");
+}finally{fs.rmSync(dir,{recursive:true,force:true})}

@@ -1,6 +1,6 @@
 "use strict";
-const PREFIX="condominio-minimo-facile-shell-",CACHE=PREFIX+"v1.2-rc-security1";
-const ASSETS=["./","./index.html","./manifest.webmanifest","./icons/icon-192.png","./icons/icon-512.png","./icons/maskable-512.png","./icons/apple-touch-icon.png"];
+const PREFIX="condominio-minimo-facile-shell-",CACHE=PREFIX+"v1.2-rc-commercial1";
+const ASSETS=["./","./index.html","./manifest.webmanifest","./presentazione.html","./privacy.html","./condizioni.html","./assistenza.html","./info.css","./icons/icon-192.png","./icons/icon-512.png","./icons/maskable-512.png","./icons/apple-touch-icon.png"];
 const urls=ASSETS.map(p=>new URL(p,self.registration.scope).href);
 self.addEventListener("install",event=>{event.waitUntil((async()=>{const cache=await caches.open(CACHE);await cache.addAll(urls.map(url=>new Request(url,{cache:"reload"})))})())});
 self.addEventListener("activate",event=>{event.waitUntil((async()=>{for(const key of await caches.keys())if(key.startsWith(PREFIX)&&key!==CACHE)await caches.delete(key);await self.clients.claim()})())});
