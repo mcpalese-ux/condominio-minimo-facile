@@ -47,7 +47,7 @@ jobs:
           if-no-files-found: error
   ios:
     runs-on: macos-26
-    timeout-minutes: 35
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -67,4 +67,26 @@ jobs:
         with:
           name: cmf-commercial-ios-unsigned-simulator
           path: native/build-ios/Build/Products/Release-iphonesimulator/App.app
+          if-no-files-found: error
+      - name: Compile unsigned iOS device Release
+        run: xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build-ios-device CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+        working-directory: native
+      - name: Inspect device binary and verify unsigned state
+        run: |
+          app=native/build-ios-device/Build/Products/Release-iphoneos/App.app
+          python native/inspect-commercial.py "$app"
+          xcrun vtool -show-build "$app/App" | tee ios-device-build-platform.txt
+          grep -Eq 'platform[[:space:]]+IOS$' ios-device-build-platform.txt
+          if codesign -dv "$app" 2>/dev/null; then
+            echo "Unexpected signature on device build"
+            exit 1
+          fi
+          test ! -f "$app/embedded.mobileprovision"
+          ditto -c -k --keepParent "$app" cmf-ios-device-unsigned.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cmf-commercial-ios-unsigned-device
+          path: |
+            cmf-ios-device-unsigned.zip
+            ios-device-build-platform.txt
           if-no-files-found: error
