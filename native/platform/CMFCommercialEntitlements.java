@@ -10,7 +10,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public class CMFCommercialEntitlements extends Plugin {
  private static final String PRODUCT="cmf_pro_lifetime";
  private JSObject snapshot(String status){
-  JSObject o=new JSObject();o.put("product",PRODUCT);o.put("platform","android");o.put("environment","production");o.put("verified",false);o.put("pro",false);o.put("status",status);return o;
+  JSObject o=new JSObject();o.put("product",PRODUCT);o.put("platform","android");o.put("environment","production");boolean active=("verification-required".equals(status)||"unavailable".equals(status))&&new CMFOfflineEntitlement(getContext()).active();o.put("verified",active);o.put("pro",active);o.put("status",active?"purchased":status);return o;
  }
  @PluginMethod public void status(PluginCall c){query(c);}
  @PluginMethod public void restore(PluginCall c){query(c);}

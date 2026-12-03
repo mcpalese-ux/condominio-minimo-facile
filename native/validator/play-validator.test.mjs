@@ -22,7 +22,8 @@ test("purchase, persistent replay prevention, restore, revoke, tamper, expiratio
   assert.equal((await reconcile({...args,registry,lookup:async()=>valid})).status,"purchased");
   const other="d".repeat(64);
   await assert.rejects(reconcile({...args,registry,owner:other,lookup:async()=>({...valid,obfuscatedExternalAccountId:other})}),/already bound/);
-  assert.equal((await reconcile({...args,registry,lookup:async()=>({...valid,purchaseState:1})})).status,"revoked");
+  const revoked=await reconcile({...args,registry,lookup:async()=>({...valid,purchaseState:1})});
+  assert.equal(revoked.status,"revoked");assert.equal(revoked.lease,null);assert.ok(revoked.revocation);assert.equal(verifyLease(revoked.revocation,verifyArgs),false);
   await assert.rejects(reconcile({...args,registry,lookup:async()=>valid}),/revoked/);
   // An offline lease cannot know of a remote revocation until reconciliation or expiry.
  }finally{registry.close();rmSync(folder,{recursive:true,force:true})}

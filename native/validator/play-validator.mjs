@@ -43,7 +43,11 @@ export async function reconcile({lookup,registry,privateKey,token,owner,device,n
  if(purchase.purchaseToken!==undefined&&purchase.purchaseToken!==token)throw Error("token mismatch");
  if(purchase.purchaseType!==undefined)throw Error("non-production purchase");
  const tokenHash=digest(token);
- if(purchase.purchaseState===1){registry.record(tokenHash,owner,"revoked");return {status:"revoked",lease:null}}
+ if(purchase.purchaseState===1){
+  registry.record(tokenHash,owner,"revoked");
+  const payload={v:1,iss:"cmf-play",package:PACKAGE,product:PRODUCT,owner,device,tokenHash,status:"revoked",iat:now,exp:now+MAX_AGE,jti:randomUUID()};
+  return {status:"revoked",lease:null,revocation:signed(payload,privateKey)};
+ }
  if(purchase.purchaseState===2)return {status:"pending",lease:null};
  if(purchase.purchaseState!==0||purchase.consumptionState!==0||purchase.acknowledgementState!==1||purchase.quantity!==1)throw Error("purchase not eligible");
  registry.record(tokenHash,owner,"purchased");
