@@ -22,3 +22,6 @@ Test sintetico automatizzato: dieci appartamenti, 120 spese, 100 incassi, calcol
 
 ## Stato UX Slim (3 dicembre 2026)
 Riferimento: `CHECKLIST-COLLAUDO.md`. Regressione e Chromium mobile superati su d4ee801; WebKit non superato (categoria nuova spesa), workflow nativi ancora in coda. La correzione successiva richiede verifica sul nuovo SHA. Nessun tag stabile, nessuna pubblicazione store. I risultati simulati non certificano dispositivi fisici.
+
+## Aggiornamento 9a87456
+Android debug e commerciale Release non firmato compilati; ispezione marker commerciale superata. Chromium 211 PASS; WebKit fallisce ancora sulla categoria. Correzione successiva da verificare. Protocollo fisico: [COLLAUDO-DISPOSITIVI.md](COLLAUDO-DISPOSITIVI.md). Nessun gate fisico o iOS dichiarato superato.

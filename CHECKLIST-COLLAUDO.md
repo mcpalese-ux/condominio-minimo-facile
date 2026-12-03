@@ -39,3 +39,15 @@ Registrare modello, versione OS/browser, data, commit installato, esito e scherm
 - CSP con hash del solo script inline, nessun servizio esterno caricato; aggiornare con `node tests/check-csp.cjs --write` a ogni modifica JS, CI controlla il digest.
 - Le istruzioni e i test browser non dimostrano installazione su dispositivo fisico, accessibilità completa o sicurezza indipendentemente certificata.
 - Nessun tag stabile prima di workflow verdi sul commit esatto, test fisici e revisione indipendente di sicurezza.
+
+## Aggiornamento evidenze sul commit 9a87456 (3 dicembre 2026)
+| Controllo | Evidenza |
+|---|---|
+| [Regressione](https://github.com/mcpalese-ux/condominio-minimo-facile/actions/runs/47076740955) | Superata; scenario annuale confermato |
+| [Browser](https://github.com/mcpalese-ux/condominio-minimo-facile/actions/runs/47076740815) | Chromium 211 PASS; WebKit 17 PASS e timeout su visibilità categoria; workflow non superato |
+| [Build Android commerciale](https://github.com/mcpalese-ux/condominio-minimo-facile/actions/runs/47076741003/job/144149842561) | Compilazione APK Release non firmato e ispezione marker simulazione superate |
+| [Build Android debug](https://github.com/mcpalese-ux/condominio-minimo-facile/actions/runs/47076741969/job/144149834352) | Superata |
+| [Runtime nativo](https://github.com/mcpalese-ux/condominio-minimo-facile/actions/runs/47076741047) | Android in corso, iOS in coda alla verifica |
+| Build iOS | In coda; nessuna certificazione |
+| [PWA](https://github.com/mcpalese-ux/condominio-minimo-facile/actions/runs/47076736926) | Distribuzione riuscita |
+Correzione successiva: categoria e data spesa direttamente visibili, nuovo controllo browser sulla visibilità dei campi. Non ancora validata. Nessun tag stabile.
