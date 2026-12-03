@@ -99,27 +99,73 @@ jobs:
           PY
           xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build-ios CODE_SIGNING_ALLOWED=YES CODE_SIGNING_REQUIRED=YES CODE_SIGN_IDENTITY="-" DEVELOPMENT_TEAM="" build
           app=build-ios/Build/Products/Debug-iphonesimulator/App.app
-          # Xcode stripped the custom simulator entitlements from its generated xcent.
-          # Re-sign only the synthetic Debug app with the explicit local plist.
-          codesign --force --sign - --timestamp=none --entitlements ios/App/App/CMF-Simulator-CI.entitlements --generate-entitlement-der "$app"
+          # Xcode separates host signing from iOS simulator entitlements.
+          # Preserve the Xcode signature; the restricted iOS keys belong in Mach-O sections.
           codesign --verify --strict "$app"
-          codesign -d --entitlements - --xml "$app" | plutil -convert xml1 -o ../ios-simulator-entitlements.plist -
-          plutil -p ../ios-simulator-entitlements.plist
-          python3 -c 'import plistlib; p=plistlib.load(open("../ios-simulator-entitlements.plist","rb")); a="CMFLOCALCI.it.condominiominimofacile.app"; assert p.get("application-identifier")==a and a in p.get("keychain-access-groups",[])'
-      - run: bash native/smoke/ios.sh
-      - name: Collect simulator Security Framework diagnostics
+          codesign -dvv "$app" 2> ../ios-simulator-signature.txt
+          codesign -d --entitlements - --xml "$app" > ../ios-simulator-host-entitlements.plist
+          xcrun vtool -show-build "$app/App" > ../ios-simulator-platform.txt
+          xcrun lipo "$app/App" -thin x86_64 -output "$RUNNER_TEMP/cmf-app-x86_64"
+          python3 - "$RUNNER_TEMP/cmf-app-x86_64" <<'PY'
+          import plistlib, struct, sys
+          from pathlib import Path
+          binary = Path(sys.argv[1]).read_bytes()
+          assert struct.unpack_from("<I", binary)[0] == 0xfeedfacf, "Expected little-endian Mach-O 64"
+          ncmds = struct.unpack_from("<I", binary, 16)[0]
+          sections = {}
+          pos = 32
+          for _ in range(ncmds):
+              cmd, size = struct.unpack_from("<II", binary, pos)
+              assert size >= 8 and pos + size <= len(binary)
+              if cmd == 0x19:
+                  nsects = struct.unpack_from("<I", binary, pos + 64)[0]
+                  for i in range(nsects):
+                      off = pos + 72 + 80*i
+                      name, segment = struct.unpack_from("16s16s", binary, off)
+                      length = struct.unpack_from("<Q", binary, off+40)[0]
+                      start = struct.unpack_from("<I", binary, off+48)[0]
+                      if segment.rstrip(b"\0") == b"__TEXT" and name.rstrip(b"\0") in (b"__entitlements", b"__ents_der"):
+                          assert start+length <= len(binary)
+                          sections[name.rstrip(b"\0")] = binary[start:start+length]
+              pos += size
+          xml = sections[b"__entitlements"]
+          data = plistlib.loads(xml.rstrip(b"\0"))
+          app_id = "CMFLOCALCI.it.condominiominimofacile.app"
+          assert data.get("application-identifier") == app_id
+          assert data.get("keychain-access-groups") == [app_id]
+          expected_der = Path("build-ios/Build/Intermediates.noindex/App.build/Debug-iphonesimulator/App.build/App.app-Simulated.xcent.der").read_bytes()
+          assert expected_der and sections[b"__ents_der"] == expected_der
+          host_xml = Path("../ios-simulator-host-entitlements.plist").read_bytes()
+          host = plistlib.loads(host_xml) if host_xml.strip() else {}
+          assert not any(k in host for k in ("application-identifier", "keychain-access-groups")), "Restricted iOS keys must not be in host signature"
+          Path("../ios-simulator-entitlements.plist").write_bytes(plistlib.dumps(data))
+          print("PASS: native x86_64 simulated XML and DER entitlements; no restricted iOS keys in host signature")
+          PY
+      - name: Run iOS native smoke
+        run: |
+          set -o pipefail
+          bash -x native/smoke/ios.sh 2>&1 | tee native-smoke-ios-trace.log
+      - name: Collect simulator Security Framework and launch diagnostics
         if: always()
         run: |
-          xcrun simctl spawn booted log show --last 20m --style compact --predicate 'eventMessage CONTAINS "CMF Keychain" OR (process == "securityd" AND eventMessage CONTAINS[c] "entitlement")' > native-smoke-ios-security.log 2>&1 || true
-          cat native-smoke-ios-security.log
+          xcrun simctl list devices booted > native-smoke-ios-devices.log 2>&1 || true
+          xcrun simctl spawn booted log show --last 15m --info --style compact --predicate 'eventMessage CONTAINS "CMF Keychain" OR (process == "securityd" AND eventMessage CONTAINS[c] "entitlement")' > native-smoke-ios-security.log 2>&1 || true
+          xcrun simctl spawn booted log show --last 10m --info --style compact --predicate '(process IN {"SpringBoard","amfid","installd","installcoordinationd","runningboardd","launchd_sim"}) AND (eventMessage CONTAINS[c] "it.condominiominimofacile.app" OR eventMessage CONTAINS[c] "signature" OR eventMessage CONTAINS[c] "entitlement" OR eventMessage CONTAINS[c] "denied")' > native-smoke-ios-launch.log 2>&1 || true
+          /usr/bin/log show --last 10m --info --style compact --predicate '(process == "amfid" OR process == "taskgated") AND (eventMessage CONTAINS[c] "App.app" OR eventMessage CONTAINS[c] "condominiominimofacile")' > native-smoke-ios-host-amfid.log 2>&1 || true
+          tail -100 native-smoke-ios-security.log
+          tail -100 native-smoke-ios-launch.log
+          tail -100 native-smoke-ios-host-amfid.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: native-runtime-ios-results
           path: |
             native-smoke-ios-*.json
-            native-smoke-ios-security.log
+            native-smoke-ios-*.log
             ios-simulator-entitlements.plist
+            ios-simulator-host-entitlements.plist
+            ios-simulator-signature.txt
+            ios-simulator-platform.txt
   ios-commercial:
     needs: ios-runtime
     runs-on: macos-26-intel
