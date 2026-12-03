@@ -1,0 +1,70 @@
+name: Commercial unsigned builds
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/native-commercial.yml'
+      - 'native/**'
+      - 'index.html'
+permissions:
+  contents: read
+concurrency:
+  group: cmf-commercial-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  CMF_EDITION: commercial
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install Pillow==11.3.0
+      - run: npm install --no-audit --no-fund && npm test && npm run android
+        working-directory: native
+      - run: ./gradlew --no-daemon assembleRelease
+        working-directory: native/android
+      - run: |
+          apk=native/android/app/build/outputs/apk/release/app-release-unsigned.apk
+          test -f "$apk"
+          python native/inspect-commercial.py "$apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cmf-commercial-android-unsigned
+          path: native/android/app/build/outputs/apk/release/app-release-unsigned.apk
+          if-no-files-found: error
+  ios:
+    runs-on: macos-26
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install Pillow==11.3.0
+      - run: ruby -rxcodeproj -e 'puts Xcodeproj::VERSION' || gem install xcodeproj --no-document --user-install
+      - run: npm install --no-audit --no-fund && npm test && npm run ios
+        working-directory: native
+      - run: xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build-ios CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
+        working-directory: native
+      - run: python native/inspect-commercial.py native/build-ios/Build/Products/Release-iphonesimulator/App.app
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cmf-commercial-ios-unsigned-simulator
+          path: native/build-ios/Build/Products/Release-iphonesimulator/App.app
+          if-no-files-found: error

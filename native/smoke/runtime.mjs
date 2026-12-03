@@ -1,4 +1,4 @@
-import {Capacitor} from "@capacitor/core";
+import {Capacitor,registerPlugin} from "@capacitor/core";
 import {Filesystem,Directory,Encoding} from "@capacitor/filesystem";
 const file="cmf-smoke-result.json";
 const check=(condition,label)=>{if(!condition)throw Error(label);checks.push(label)};
@@ -21,6 +21,7 @@ async function report(value){await Filesystem.writeFile({path:file,directory:Dir
    check(existing.length===0,"fresh synthetic archive");
    check(!CMFNative.license().pro,"starts FREE");check(!CMFNative.canAddUnit(3,false)&&CMFNative.canAddUnit(2,false),"FREE fourth unit blocked");
    await CMFNative.purchaseTest();check(CMFNative.license().pro,"simulated purchase unlocks PRO");
+   const integrity=await registerPlugin("CMFLicense").testLicenseIntegrity();check(integrity.rejected&&integrity.restored,"native secure storage rejects altered entitlement and restores test state");
    saveData({...defaults(),condominio:{name:"CMF native smoke",address:"",year:2026},units,expenses:[expense],payments:[payment]});
    await docWrite(ctx,{kind:"add",docs:[{id:"smoke-file",title:"Foto test",name:"test.png",category:"Altro",expenseId:"smoke-e",type:"image/png",size:bytes.length,createdAt:"2026-03-02T10:00:00.000Z",blob:new Blob([bytes],{type:"image/png"})}]});
  }else {check(appData.condominio.name==="CMF native smoke","synthetic archive after process restart");check(CMFNative.license().pro,"native test license persists after restart");await CMFNative.restoreTest();check(CMFNative.license().pro,"restore simulated license");}

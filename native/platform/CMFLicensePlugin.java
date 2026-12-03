@@ -48,6 +48,18 @@ public class CMFLicensePlugin extends Plugin {
  @PluginMethod public void restoreTest(PluginCall c){status(c);}
  @PluginMethod public void resetTest(PluginCall c){transition(c,"none");}
  @PluginMethod public void simulatePlayEvent(PluginCall c){String event=c.getString("event");if(event==null||!java.util.Arrays.asList("pending","cancelled","purchased","refunded","revoked").contains(event)){c.reject("Evento non valido.");return;}transition(c,event);}
+ @PluginMethod public synchronized void testLicenseIntegrity(PluginCall c){
+  if(!debug()||!"purchased".equals(simulationStatus())){c.reject("Test requires active simulated license.");return;}
+  String tag=prefs().getString("signed_tag",null);
+  if(tag==null){c.reject("Missing tag.");return;}
+  boolean rejected=false,restored=false;
+  try{
+   if(!prefs().edit().putString("signed_tag","AAAA").commit())throw new IllegalStateException("write failed");
+   rejected=!"purchased".equals(simulationStatus());
+  }catch(Exception e){c.reject("Integrity test failed.");return;}
+  finally{restored=prefs().edit().putString("signed_tag",tag).commit();}
+  JSObject r=new JSObject();r.put("rejected",rejected);r.put("restored",restored&&"purchased".equals(simulationStatus()));c.resolve(r);
+ }
  @PluginMethod public void storeTestInfo(PluginCall c){
   if(!debug()){c.reject("Test disabilitato.");return;}
   BillingClient client=BillingClient.newBuilder(getContext()).setListener((r,p)->{}).enablePendingPurchases(PendingPurchasesParams.newBuilder().enableOneTimeProducts().build()).build();

@@ -9,6 +9,7 @@ public class CMFLicensePlugin: CAPPlugin, CAPBridgedPlugin {
  public let jsName = "CMFLicense"
  public let pluginMethods: [CAPPluginMethod] = [
   CAPPluginMethod(name:"status",returnType:CAPPluginReturnPromise),
+  CAPPluginMethod(name:"testLicenseIntegrity",returnType:CAPPluginReturnPromise),
   CAPPluginMethod(name:"purchaseTest",returnType:CAPPluginReturnPromise),
   CAPPluginMethod(name:"restoreTest",returnType:CAPPluginReturnPromise),
   CAPPluginMethod(name:"resetTest",returnType:CAPPluginReturnPromise),
@@ -52,6 +53,14 @@ public class CMFLicensePlugin: CAPPlugin, CAPBridgedPlugin {
  @objc func purchaseTest(_ call: CAPPluginCall) { guard debugAllowed && !localStoreEnabled else {call.reject("Simulazione disabilitata in questa modalità.");return}; guard saveTestLicense() else {call.reject("Keychain non disponibile.");return};call.resolve(result(true)) }
  @objc func restoreTest(_ call: CAPPluginCall) { status(call) }
  @objc func resetTest(_ call: CAPPluginCall) { guard debugAllowed && !localStoreEnabled else {call.reject("Simulazione disabilitata in questa modalità.");return}; guard removeTestLicense() else {call.reject("Keychain non disponibile.");return};call.resolve(result(false)) }
+ @objc func testLicenseIntegrity(_ call: CAPPluginCall) {
+  guard debugAllowed && !localStoreEnabled && hasTestLicense() else {call.reject("Test requires active simulated license.");return}
+  let altered=SecItemUpdate(keychainQuery as CFDictionary,[kSecValueData as String:Data("invalid".utf8)] as CFDictionary)
+  guard altered==errSecSuccess else {call.reject("Keychain test update failed.");return}
+  let rejected = !hasTestLicense()
+  let restored = saveTestLicense() && hasTestLicense()
+  call.resolve(["rejected":rejected,"restored":restored])
+ }
  @objc func storeTestInfo(_ call: CAPPluginCall) {
   guard localStoreEnabled else {call.resolve(["message":"StoreKit 2 predisposto. Abilita la configurazione StoreKit locale in Xcode e il flag di test; nessun acquisto reale."]);return}
   Task { do { let p = try await Product.products(for:[productID]); call.resolve(["message":p.first?.displayPrice ?? "Prodotto locale non trovato"]) } catch {call.reject("StoreKit non disponibile.")} }
