@@ -32,3 +32,5 @@ export async function printReport(paper){requireNative();if(busy)throw Error("È
 
 export {license,refreshLicense,purchaseTest,restoreTest,resetTest,storeTestInfo,storeTestRestore,storeTestPurchase,simulatePlayEvent} from "./license-bridge.mjs";
 export {canAddUnit,mutationAllowed,docMutationAllowed,PRO_PAGES} from "./license-policy.mjs";
+
+export function isAndroid(){return Capacitor.isNativePlatform()&&Capacitor.getPlatform()==="android"}
