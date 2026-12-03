@@ -6,4 +6,6 @@ ref = group.files.find { |f| f.path == "PrivacyInfo.xcprivacy" } || group.new_fi
 target.resources_build_phase.add_file_reference(ref, true)
 source = group.files.find { |f| f.path == "CMFDocumentsPlugin.swift" } || group.new_file("CMFDocumentsPlugin.swift")
 target.source_build_phase.add_file_reference(source, true)
+license = group.files.find { |f| f.path == "CMFLicensePlugin.swift" } || group.new_file("CMFLicensePlugin.swift")
+target.source_build_phase.add_file_reference(license, true)
 project.save

@@ -68,5 +68,5 @@ public class CMFDocumentsPlugin: CAPPlugin, CAPBridgedPlugin, QLPreviewControlle
 }
 
 class CMFViewController: CAPBridgeViewController {
-    override open func capacitorDidLoad() { bridge?.registerPluginInstance(CMFDocumentsPlugin()) }
+    override open func capacitorDidLoad() { bridge?.registerPluginInstance(CMFDocumentsPlugin()); bridge?.registerPluginInstance(CMFLicensePlugin()) }
 }

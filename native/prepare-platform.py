@@ -31,6 +31,12 @@ if platform=="ios":
             splash(w,h).save(f)
     import shutil
     shutil.copyfile(here/"platform/CMFDocumentsPlugin.swift",app/"CMFDocumentsPlugin.swift")
+    shutil.copyfile(here/"platform/CMFLicensePlugin.swift",app/"CMFLicensePlugin.swift")
+    scene=app/"SceneDelegate.swift"
+    if scene.exists():
+        text=scene.read_text()
+        if "CAPBridgeViewController()" in text: scene.write_text(text.replace("CAPBridgeViewController()","CMFViewController()"))
+        elif "CMFViewController()" not in text: raise RuntimeError("iOS scene entry missing")
     storyboard=app/"Base.lproj/Main.storyboard"
     if storyboard.exists():
         text=storyboard.read_text()
@@ -55,7 +61,12 @@ elif platform=="android":
     import shutil
     src=app/"java/it/condominiominimofacile/app"
     if not (src/"MainActivity.java").exists(): raise RuntimeError("Android MainActivity missing")
-    for f in ["MainActivity.java","CMFDocumentsPlugin.java"]: shutil.copyfile(here/"platform"/f,src/f)
+    for f in ["MainActivity.java","CMFDocumentsPlugin.java","CMFLicensePlugin.java"]: shutil.copyfile(here/"platform"/f,src/f)
+    gradle=here/"android/app/build.gradle"
+    text=gradle.read_text()
+    if "com.android.billingclient:billing:" not in text:
+        if "dependencies {" not in text: raise RuntimeError("Gradle dependency anchor missing")
+        gradle.write_text(text.replace("dependencies {","dependencies {\n    implementation 'com.android.billingclient:billing:8.0.0'",1))
     manifest=app/"AndroidManifest.xml"
     ns="http://schemas.android.com/apk/res/android"
     ET.register_namespace("android",ns)

@@ -1,0 +1,31 @@
+{
+  "identifier": "cmf-pro-local-test",
+  "nonRenewingSubscriptions": [],
+  "products": [
+    {
+      "displayPrice": "29.99",
+      "familyShareable": false,
+      "internalID": "cmf-pro-local",
+      "localizations": [
+        {
+          "description": "Sblocca le funzioni avanzate",
+          "displayName": "Condominio Minimo Facile PRO",
+          "locale": "it_IT"
+        }
+      ],
+      "productID": "cmf_pro_lifetime",
+      "referenceName": "CMF PRO",
+      "type": "NonConsumable"
+    }
+  ],
+  "settings": {
+    "_failTransactionsEnabled": false,
+    "_locale": "it_IT",
+    "_storefront": "ITA"
+  },
+  "subscriptionGroups": [],
+  "version": {
+    "major": 3,
+    "minor": 0
+  }
+}
