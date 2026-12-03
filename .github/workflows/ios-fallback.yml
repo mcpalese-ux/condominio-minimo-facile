@@ -99,8 +99,11 @@ jobs:
           PY
           xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build-ios CODE_SIGNING_ALLOWED=YES CODE_SIGNING_REQUIRED=YES CODE_SIGN_IDENTITY="-" DEVELOPMENT_TEAM="" build
           app=build-ios/Build/Products/Debug-iphonesimulator/App.app
+          # Xcode stripped the custom simulator entitlements from its generated xcent.
+          # Re-sign only the synthetic Debug app with the explicit local plist.
+          codesign --force --sign - --timestamp=none --entitlements ios/App/App/CMF-Simulator-CI.entitlements --generate-entitlement-der "$app"
           codesign --verify --strict "$app"
-          codesign -d --entitlements :- "$app" > ../ios-simulator-entitlements.plist
+          codesign -d --entitlements - "$app" > ../ios-simulator-entitlements.plist
           plutil -p ../ios-simulator-entitlements.plist
           python3 -c 'import plistlib; p=plistlib.load(open("../ios-simulator-entitlements.plist","rb")); a="CMFLOCALCI.it.condominiominimofacile.app"; assert p.get("application-identifier")==a and a in p.get("keychain-access-groups",[])'
       - run: bash native/smoke/ios.sh
