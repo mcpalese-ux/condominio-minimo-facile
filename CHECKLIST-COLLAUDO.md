@@ -77,3 +77,18 @@ Stato: UX Slim web verificata automaticamente, RC multipiattaforma NON promossa 
 - iOS Debug, commerciale e runtime/Keychain: ancora queued al controllo. Nessun errore di compilazione attuale documentato; nessuna correzione ipotetica e nessuna nuova esecuzione duplicata. Runner macOS da attendere; non è richiesta un'azione dell'utente per la coda.
 - Interventi utente residui: collaudo su telefoni dedicati con dati sintetici secondo COLLAUDO-DISPOSITIVI.md; disponibilità di dispositivo/build iOS installabile autorizzata per collaudo nativo (simulatore non installabile); approvazione della politica commerciale e dell'infrastruttura solo prima di eventuale attivazione reale; revisione indipendente di sicurezza prima del rilascio stabile. Nessun acquisto, firma commerciale o pubblicazione autorizzati ora.
 - Stato: web e Android automatizzati superati sul codice 1c16a41; RC multipiattaforma non definitiva finché iOS e gate fisici/sicurezza non conclusi. Dati e formato backup invariati.
+
+## Stato consolidato del candidato – 3 dicembre 2026
+Codice applicativo di riferimento: `1c16a41d1c223b2643ed4c458251db8df8f4664b`. Il confronto GitHub con `c0356648f5a7e0bc6e84249ebe47f1b04f10de17` conferma che l'unico file modificato è CHECKLIST-COLLAUDO.md.
+| Gate | Esito e riferimento |
+|---|---|
+| Web e contabilità | PASS: [419 controlli riconfermati su c035664](https://github.com/mcpalese-ux/condominio-minimo-facile/actions/runs/47078682893) (212 Chromium, 207 WebKit); quarta esecuzione positiva sul codice applicativo invariato. |
+| Android Debug / Release unsigned | PASS su 1c16a41, inclusa ispezione commerciale. |
+| Android runtime / Keystore di test | PASS su 1c16a41: 20 + 20 controlli first/restart, backup e downgrade senza perdita dati. |
+| iOS Debug e runtime storici | PASS su **26b04407ffb0d4020305c73bcd0b075f71d195ec**: [build simulatore](https://github.com/mcpalese-ux/condominio-minimo-facile/actions/runs/47056050482/job/144079565035), [runtime](https://github.com/mcpalese-ux/condominio-minimo-facile/actions/runs/47056050498/job/144079565623). Persistenza e ripristino licenza sintetica, backup, allegati e downgrade verificati; non comprende il successivo test di alterazione licenza Keychain. |
+| iOS Debug aggiornato | QUEUED: [job](https://github.com/mcpalese-ux/condominio-minimo-facile/actions/runs/47077519962/job/144152513079). |
+| iOS runtime/Keychain aggiornato | QUEUED: [job](https://github.com/mcpalese-ux/condominio-minimo-facile/actions/runs/47077519576/job/144152511287). |
+| iOS commerciale aggiornato | QUEUED: [job](https://github.com/mcpalese-ux/condominio-minimo-facile/actions/runs/47077519513/job/144152518099). |
+| Dispositivi fisici | Da collaudare con dati sintetici e archivio separato secondo COLLAUDO-DISPOSITIVI.md. |
+| Attivazione commerciale reale | Non autorizzata; validatore locale di riferimento non equivale a verifica acquisti reali, il trasporto nativo e le credenziali/chiavi di produzione restano da configurare e validare prima dell'attivazione. |
+**Decisione:** nessuna promozione a stabile. Nessun errore iOS corrente conclusivo, nessuna modifica applicativa, nessun rilancio duplicato. Nessun intervento dell'utente richiesto per i job in coda; prove fisiche, eventuale firma/installazione autorizzata e revisione indipendente di sicurezza sono gate distinti. Nessun costo o pubblicazione store autorizzato.

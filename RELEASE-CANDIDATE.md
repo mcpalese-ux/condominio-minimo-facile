@@ -25,3 +25,6 @@ Riferimento: `CHECKLIST-COLLAUDO.md`. Regressione e Chromium mobile superati su 
 
 ## Aggiornamento 9a87456
 Android debug e commerciale Release non firmato compilati; ispezione marker commerciale superata. Chromium 211 PASS; WebKit fallisce ancora sulla categoria. Correzione successiva da verificare. Protocollo fisico: [COLLAUDO-DISPOSITIVI.md](COLLAUDO-DISPOSITIVI.md). Nessun gate fisico o iOS dichiarato superato.
+
+## Consolidamento 3 dicembre 2026
+Superati 419 controlli browser sul codice 1c16a41, riconfermati su c035664 (solo checklist modificata). Android Debug, Release unsigned e runtime/Keystore di test superati sul codice 1c16a41. iOS storico 26b0440: compilazione simulatore e runtime superati; iOS aggiornato: tre job ancora in coda, non certificati. Consultare l'ultima sezione di CHECKLIST-COLLAUDO.md per i riferimenti puntuali. Non promuovere a stabile prima dei gate residui; nessuna attivazione acquisti o pubblicazione.
