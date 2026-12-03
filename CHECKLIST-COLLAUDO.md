@@ -92,3 +92,7 @@ Codice applicativo di riferimento: `1c16a41d1c223b2643ed4c458251db8df8f4664b`. I
 | Dispositivi fisici | Da collaudare con dati sintetici e archivio separato secondo COLLAUDO-DISPOSITIVI.md. |
 | Attivazione commerciale reale | Non autorizzata; validatore locale di riferimento non equivale a verifica acquisti reali, il trasporto nativo e le credenziali/chiavi di produzione restano da configurare e validare prima dell'attivazione. |
 **Decisione:** nessuna promozione a stabile. Nessun errore iOS corrente conclusivo, nessuna modifica applicativa, nessun rilancio duplicato. Nessun intervento dell'utente richiesto per i job in coda; prove fisiche, eventuale firma/installazione autorizzata e revisione indipendente di sicurezza sono gate distinti. Nessun costo o pubblicazione store autorizzato.
+
+## Estensione build commerciale iOS – 3 dicembre 2026
+- Commit CI `de2cc4c4363b4ec49dc2a57bf4e9aa13138feb28`: aggiunto target Release SDK iphoneos (generic/platform=iOS), firma disabilitata, ispezione marker simulazione, controllo piattaforma Mach-O, assenza firma e provisioning, archivio ZIP separato dal simulatore. Esito non ancora verificato; non equivale a installazione su dispositivo.
+- Alla verifica: iOS Debug job 144152513079 e runtime/Keychain job 144152511287 ancora in coda; job commerciale precedente 144190232163 annullato, non fallito. Android Debug, runtime e commerciale PASS sul codice 1c16a41. Nessuna correzione applicativa ipotetica; dati e backup invariati. Nessun acquisto o pubblicazione store.
