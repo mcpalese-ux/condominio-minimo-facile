@@ -29,6 +29,21 @@ if platform=="ios":
         for f in splashes.glob("*.png"):
             with Image.open(f) as old: w,h=old.size
             splash(w,h).save(f)
+    import shutil
+    shutil.copyfile(here/"platform/CMFDocumentsPlugin.swift",app/"CMFDocumentsPlugin.swift")
+    storyboard=app/"Base.lproj/Main.storyboard"
+    if storyboard.exists():
+        text=storyboard.read_text()
+        import re
+        text,n=re.subn(r'customClass="CAPBridgeViewController"(?: customModule="[^"]+")?(?: customModuleProvider="[^"]+")?', 'customClass="CMFViewController" customModule="App" customModuleProvider="target"',text)
+        if n==0 and 'customClass="CMFViewController"' not in text: raise RuntimeError("iOS bridge storyboard anchor missing")
+        storyboard.write_text(text)
+    else:
+        scene=app/"SceneDelegate.swift"
+        if not scene.exists(): raise RuntimeError("iOS bridge entry missing")
+        text=scene.read_text()
+        if "CAPBridgeViewController()" in text: scene.write_text(text.replace("CAPBridgeViewController()","CMFViewController()"))
+        elif "CMFViewController()" not in text: raise RuntimeError("iOS scene entry missing")
     info=app/"Info.plist"
     with info.open("rb") as f: p=plistlib.load(f)
     p["CFBundleDisplayName"]="Condominio"
@@ -37,6 +52,10 @@ if platform=="ios":
     with (app/"PrivacyInfo.xcprivacy").open("wb") as f: plistlib.dump({"NSPrivacyTracking":False,"NSPrivacyTrackingDomains":[],"NSPrivacyCollectedDataTypes":[],"NSPrivacyAccessedAPITypes":[{"NSPrivacyAccessedAPIType":"NSPrivacyAccessedAPICategoryFileTimestamp","NSPrivacyAccessedAPITypeReasons":["C617.1"]}]},f)
 elif platform=="android":
     app=here/"android/app/src/main"
+    import shutil
+    src=app/"java/it/condominiominimofacile/app"
+    if not (src/"MainActivity.java").exists(): raise RuntimeError("Android MainActivity missing")
+    for f in ["MainActivity.java","CMFDocumentsPlugin.java"]: shutil.copyfile(here/"platform"/f,src/f)
     manifest=app/"AndroidManifest.xml"
     ns="http://schemas.android.com/apk/res/android"
     ET.register_namespace("android",ns)
