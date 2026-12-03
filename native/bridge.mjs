@@ -30,5 +30,5 @@ export async function openExternal(raw){requireNative();if(!validExternalURL(raw
 import {reportHTML} from "./report-html.mjs";
 export async function printReport(paper){requireNative();if(busy)throw Error("È già aperta un’operazione nativa.");busy=true;try{return await Documents.printReport({html:reportHTML(paper)})}finally{busy=false}}
 
-export {license,refreshLicense,purchaseTest,restoreTest,resetTest,storeTestInfo,storeTestRestore,storeTestPurchase} from "./license-bridge.mjs";
+export {license,refreshLicense,purchaseTest,restoreTest,resetTest,storeTestInfo,storeTestRestore,storeTestPurchase,simulatePlayEvent} from "./license-bridge.mjs";
 export {canAddUnit,mutationAllowed,docMutationAllowed,PRO_PAGES} from "./license-policy.mjs";
