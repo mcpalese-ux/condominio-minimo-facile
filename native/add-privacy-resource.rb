@@ -33,6 +33,13 @@ if commercial
   exit 0
 end
 base = File.join(scheme_dir, "App.xcscheme")
+# Capacitor may generate only an implicit App scheme on a clean checkout.
+# Materialize it from the actual application target before cloning it.
+unless File.file?(base)
+  scheme = Xcodeproj::XCScheme.new
+  scheme.configure_with_targets(target, nil, launch_target: true)
+  scheme.save_as(project.path, "App", true)
+end
 abort "Default App scheme missing" unless File.file?(base)
 FileUtils.cp("CMF-Pro.storekit", "ios/App/CMF-Pro.storekit")
 doc = REXML::Document.new(File.read(base))
