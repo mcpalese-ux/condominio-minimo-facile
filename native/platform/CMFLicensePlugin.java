@@ -24,7 +24,7 @@ public class CMFLicensePlugin extends Plugin {
   if(!debug()){c.reject("Test disabilitato.");return;}
   BillingClient client=BillingClient.newBuilder(getContext()).setListener((r,p)->{}).enablePendingPurchases(PendingPurchasesParams.newBuilder().enableOneTimeProducts().build()).build();
   client.startConnection(new BillingClientStateListener(){
-   @Override public void onBillingServiceDisconnected(){}
+   @Override public void onBillingServiceDisconnected(){client.endConnection();c.reject("Connessione Play interrotta.");}
    @Override public void onBillingSetupFinished(BillingResult result){
     if(result.getResponseCode()!=BillingClient.BillingResponseCode.OK){client.endConnection();JSObject o=new JSObject();o.put("message","Google Play Billing non disponibile: configurare una traccia di test e tester autorizzati.");c.resolve(o);return;}
     QueryProductDetailsParams.Product product=QueryProductDetailsParams.Product.newBuilder().setProductId(PRODUCT).setProductType(BillingClient.ProductType.INAPP).build();
