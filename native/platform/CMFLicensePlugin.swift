@@ -35,6 +35,7 @@ public class CMFLicensePlugin: CAPPlugin, CAPBridgedPlugin {
  }
  @objc func storeTestRestore(_ call: CAPPluginCall) {
   guard localStoreEnabled else {call.reject("StoreKit locale non attivato.");return}
+  guard #available(iOS 16.0, *) else {call.reject("Test StoreKit richiede iOS 16 o successivo.");return}
   Task { var entitled=false
    for await item in Transaction.currentEntitlements {
     if case .verified(let tx)=item, tx.productID==productID, tx.environment == .xcode, tx.revocationDate == nil {entitled=true}

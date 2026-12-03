@@ -33,7 +33,11 @@ jobs:
           CMF_SMOKE_ONLY=1 node smoke/prepare.mjs
           npx cap copy android
           cd android
-          ./gradlew --no-daemon assembleDebug
+          for attempt in 1 2 3; do
+            ./gradlew --no-daemon assembleDebug && exit 0
+            if [ "$attempt" = 3 ]; then exit 1; fi
+            sleep 30
+          done
       - name: Enable KVM group access
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
