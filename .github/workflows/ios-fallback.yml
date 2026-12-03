@@ -72,13 +72,51 @@ jobs:
           npm run ios
           CMF_SMOKE_ONLY=1 node smoke/prepare.mjs
           npx cap copy ios
-          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build-ios CODE_SIGNING_ALLOWED=NO build
+          # Simulator-only identity; never used by the unsigned device build.
+          python3 - <<'PY'
+          import plistlib
+          from pathlib import Path
+          app_id = "CMFLOCALCI.it.condominiominimofacile.app"
+          p = Path("ios/App/App/CMF-Simulator-CI.entitlements")
+          p.write_bytes(plistlib.dumps({"application-identifier": app_id, "keychain-access-groups": [app_id]}))
+          PY
+          ruby -rxcodeproj -e 'p=Xcodeproj::Project.open("ios/App/App.xcodeproj"); t=p.targets.find{|x| x.name=="App"} or abort "App target missing"; c=t.build_configurations.find{|x| x.name=="Debug"} or abort "Debug configuration missing"; c.build_settings["CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]"]="App/CMF-Simulator-CI.entitlements"; p.save'
+          # Add failure-only OSStatus diagnostics to the generated test plugin.
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("ios/App/App/CMFLicensePlugin.swift")
+          s = p.read_text()
+          replacements = {
+              "guard updated==errSecItemNotFound else{return false}": 'guard updated==errSecItemNotFound else{NSLog("CMF Keychain SecItemUpdate OSStatus=%d", updated);return false}',
+              "return SecItemAdd(q as CFDictionary,nil)==errSecSuccess": 'let added=SecItemAdd(q as CFDictionary,nil); if added != errSecSuccess { NSLog("CMF Keychain SecItemAdd OSStatus=%d", added) }; return added==errSecSuccess',
+              'guard altered==errSecSuccess else {call.reject("Keychain test update failed.");return}': 'guard altered==errSecSuccess else {call.reject("Keychain test update failed: OSStatus \\(altered)");return}',
+          }
+          for before, after in replacements.items():
+              if s.count(before) != 1:
+                  raise SystemExit("Keychain diagnostics anchor mismatch")
+              s = s.replace(before, after)
+          p.write_text(s)
+          PY
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build-ios CODE_SIGNING_ALLOWED=YES CODE_SIGNING_REQUIRED=YES CODE_SIGN_IDENTITY="-" DEVELOPMENT_TEAM="" build
+          app=build-ios/Build/Products/Debug-iphonesimulator/App.app
+          codesign --verify --strict "$app"
+          codesign -d --entitlements :- "$app" > ../ios-simulator-entitlements.plist
+          plutil -p ../ios-simulator-entitlements.plist
+          python3 -c 'import plistlib; p=plistlib.load(open("../ios-simulator-entitlements.plist","rb")); a="CMFLOCALCI.it.condominiominimofacile.app"; assert p.get("application-identifier")==a and a in p.get("keychain-access-groups",[])'
       - run: bash native/smoke/ios.sh
+      - name: Collect simulator Security Framework diagnostics
+        if: always()
+        run: |
+          xcrun simctl spawn booted log show --last 20m --style compact --predicate 'eventMessage CONTAINS "CMF Keychain" OR (process == "securityd" AND eventMessage CONTAINS[c] "entitlement")' > native-smoke-ios-security.log 2>&1 || true
+          cat native-smoke-ios-security.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: native-runtime-ios-results
-          path: native-smoke-ios-*.json
+          path: |
+            native-smoke-ios-*.json
+            native-smoke-ios-security.log
+            ios-simulator-entitlements.plist
   ios-commercial:
     needs: ios-runtime
     runs-on: macos-26-intel
