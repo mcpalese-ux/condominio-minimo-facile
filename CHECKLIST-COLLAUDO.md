@@ -51,3 +51,8 @@ Registrare modello, versione OS/browser, data, commit installato, esito e scherm
 | Build iOS | In coda; nessuna certificazione |
 | [PWA](https://github.com/mcpalese-ux/condominio-minimo-facile/actions/runs/47076736926) | Distribuzione riuscita |
 Correzione successiva: categoria e data spesa direttamente visibili, nuovo controllo browser sulla visibilità dei campi. Non ancora validata. Nessun tag stabile.
+
+### Ulteriori evidenze acquisite dopo il commit 1c16a41
+- [Android runtime sul codice 9a87456](https://github.com/mcpalese-ux/condominio-minimo-facile/actions/runs/47076741047/job/144149831863): esito positivo in entrambe le fasi first/restart (20 controlli ciascuna). Verificati Keystore di test, rifiuto alterazione, persistenza dopo riavvio del processo, downgrade FREE, contabilità e allegati conservati, backup cifrato compatibile PWA, password errata, ripristino byte allegato, licenza esclusa dal backup. Non è verifica commerciale con ricevute reali né prova su telefono fisico.
+- [Regressione 1c16a41](https://github.com/mcpalese-ux/condominio-minimo-facile/actions/runs/47077519605): superata. [Browser 1c16a41](https://github.com/mcpalese-ux/condominio-minimo-facile/actions/runs/47077519566): in corso; nessuna promozione RC. Le build sul nuovo SHA restano da verificare.
+- [Workflow commerciale 9a87456](https://github.com/mcpalese-ux/condominio-minimo-facile/actions/runs/47076741003): annullato dopo nuovo commit, ma job Android completato con successo prima dell'annullamento; iOS annullato senza esito. Nessuna certificazione iOS.
