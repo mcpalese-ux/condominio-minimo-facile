@@ -19,3 +19,6 @@ L'app resta una PWA e non viene dichiarata stabile o pubblicata negli store nati
 5. Revisione indipendente della sicurezza e approvazione esplicita del tag di rilascio.
 
 Test sintetico automatizzato: dieci appartamenti, 120 spese, 100 incassi, calcolo saldi e morosità; non equivale a benchmark su dispositivi fisici.
+
+## Stato UX Slim (3 dicembre 2026)
+Riferimento: `CHECKLIST-COLLAUDO.md`. Regressione e Chromium mobile superati su d4ee801; WebKit non superato (categoria nuova spesa), workflow nativi ancora in coda. La correzione successiva richiede verifica sul nuovo SHA. Nessun tag stabile, nessuna pubblicazione store. I risultati simulati non certificano dispositivi fisici.

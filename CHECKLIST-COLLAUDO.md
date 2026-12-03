@@ -1,5 +1,18 @@
 # Collaudo pre-rilascio – PWA Condominio Minimo Facile
 
+## Evidenze CI – 3 dicembre 2026
+Commit verificato: `d4ee801f7493be4b3d6e9e4f7d11f11dd27d1362`. Evidenze riferite esclusivamente a quel commit; le correzioni successive richiedono nuovo collaudo.
+| Controllo | Esito |
+|---|---|
+| [Regressione contabile e scenario annuale](https://github.com/mcpalese-ux/condominio-minimo-facile/actions/runs/47075133285) | Superato; 360 € spese, 255 € incassi, 280 € pagati, 80 € insoluti fornitori, 75 € cassa; saldi +30/0/−45/−90 € |
+| [Chromium mobile](https://github.com/mcpalese-ux/condominio-minimo-facile/actions/runs/47075133209) | 211 controlli PASS; 29 schermate senza overflow, riaperture gennaio/luglio/dicembre, 12 ricorrenze senza duplicati, backup cifrato, password errata senza scritture, ripristino allegati, offline e aggiornamento PWA |
+| WebKit mobile (stesso workflow) | 17 controlli PASS prima del timeout su categoria nuova spesa; suite NON superata |
+| [Pacchetto web e CSP](https://github.com/mcpalese-ux/condominio-minimo-facile/actions/runs/47075133209) | Superati |
+| [Validatore commerciale locale](https://github.com/mcpalese-ux/condominio-minimo-facile/actions/runs/47072524087) | Superato sul precedente commit 007ff87; non equivale a verifica store reale |
+| [Native candidate](https://github.com/mcpalese-ux/condominio-minimo-facile/actions/runs/47075133641) / [runtime](https://github.com/mcpalese-ux/condominio-minimo-facile/actions/runs/47075133273) / [commerciale](https://github.com/mcpalese-ux/condominio-minimo-facile/actions/runs/47075133293) | In coda al momento della verifica; nessuna certificazione |
+| [Distribuzione PWA](https://github.com/mcpalese-ux/condominio-minimo-facile/actions/runs/47075130904) | Superata; non costituisce rilascio stabile |
+Correzione in questa revisione: pulsanti espliciti con aria-expanded per opzioni di spese e incassi, test di apertura reale del pannello. Esito della nuova CI da verificare. Nessuna pubblicazione store, acquisti disabilitati.
+
 ## Dispositivi fisici (da compilare)
 Registrare modello, versione OS/browser, data, commit installato, esito e schermata dell'eventuale errore. Usare esclusivamente dati di prova.
 | Prova | iPhone Safari / PWA | Android Chrome / PWA |
