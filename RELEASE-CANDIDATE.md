@@ -28,3 +28,9 @@ Android debug e commerciale Release non firmato compilati; ispezione marker comm
 
 ## Consolidamento 3 dicembre 2026
 Superati 419 controlli browser sul codice 1c16a41, riconfermati su c035664 (solo checklist modificata). Android Debug, Release unsigned e runtime/Keystore di test superati sul codice 1c16a41. iOS storico 26b0440: compilazione simulatore e runtime superati; iOS aggiornato: tre job ancora in coda, non certificati. Consultare l'ultima sezione di CHECKLIST-COLLAUDO.md per i riferimenti puntuali. Non promuovere a stabile prima dei gate residui; nessuna attivazione acquisti o pubblicazione.
+
+## Evidenze CI – 3 dicembre 2026, ore 13:02 CET
+- [iOS Debug 1c16a41](https://github.com/mcpalese-ux/condominio-minimo-facile/actions/runs/47077519962/job/144152513079) e [iOS commerciale de2cc4c](https://github.com/mcpalese-ux/condominio-minimo-facile/actions/runs/47093071192/job/144206821115): CANCELLED, nessuno step eseguito; endpoint log restituisce 404 BlobNotFound. Workflow complessivi failure, senza difetto applicativo comprovato. Il target iphoneos e l'ispezione iOS restano non validati.
+- [iOS runtime/Keychain](https://github.com/mcpalese-ux/condominio-minimo-facile/actions/runs/47077519576/job/144152511287): ancora QUEUED.
+- [Android commerciale de2cc4c](https://github.com/mcpalese-ux/condominio-minimo-facile/actions/runs/47093071192/job/144206821422): PASS, compilazione unsigned e ispezione marker. [Regressione](https://github.com/mcpalese-ux/condominio-minimo-facile/actions/runs/47093100502) e [Release verification](https://github.com/mcpalese-ux/condominio-minimo-facile/actions/runs/47093100280) su 1b81cdd: PASS.
+- Nessuna modifica applicativa, nessun rilancio duplicato, nessuna promozione a stabile. Monitoraggio mantenuto; causa specifica dell'annullamento non accertata. Nessun costo aggiuntivo o pubblicazione store.
