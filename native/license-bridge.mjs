@@ -11,3 +11,5 @@ export async function resetTest(){const token=++generation;const next=licenseSta
 export async function storeTestInfo(){return plugin.storeTestInfo()}
 export async function storeTestRestore(){const token=++generation;const next=licenseState(await plugin.storeTestRestore());if(token===generation)state=next;return state}
 export async function storeTestPurchase(){const token=++generation;const next=licenseState(await plugin.storeTestPurchase());if(token===generation)state=next;return state}
+
+export async function simulatePlayEvent(event){const token=++generation;const next=licenseState(await plugin.simulatePlayEvent({event}));if(token===generation)state=next;return state}
