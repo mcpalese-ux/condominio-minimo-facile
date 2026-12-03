@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/ios-fallback.yml'
+      - 'native/add-privacy-resource.rb'
 permissions:
   contents: read
 concurrency:
