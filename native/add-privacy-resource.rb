@@ -6,14 +6,25 @@ ref = group.files.find { |f| f.path == "PrivacyInfo.xcprivacy" } || group.new_fi
 target.resources_build_phase.add_file_reference(ref, true)
 source = group.files.find { |f| f.path == "CMFDocumentsPlugin.swift" } || group.new_file("CMFDocumentsPlugin.swift")
 target.source_build_phase.add_file_reference(source, true)
-license = group.files.find { |f| f.path == "CMFLicensePlugin.swift" } || group.new_file("CMFLicensePlugin.swift")
-target.source_build_phase.add_file_reference(license, true)
+commercial = ENV.fetch("CMF_EDITION", "test") == "commercial"
+license = group.files.find { |f| f.path == "CMFLicensePlugin.swift" }
+if commercial
+  license.remove_from_project if license
+else
+  license ||= group.new_file("CMFLicensePlugin.swift")
+  target.source_build_phase.add_file_reference(license, true)
+end
 project.save
 
 # Separate shared local StoreKit scheme; never modify the default App scheme.
 require "fileutils"
 require "rexml/document"
 scheme_dir = "ios/App/App.xcodeproj/xcshareddata/xcschemes"
+if commercial
+  FileUtils.rm_f(File.join(scheme_dir, "CMF-StoreKit-Local.xcscheme"))
+  FileUtils.rm_f("ios/App/CMF-Pro.storekit")
+  exit 0
+end
 base = File.join(scheme_dir, "App.xcscheme")
 abort "Default App scheme missing" unless File.file?(base)
 FileUtils.cp("CMF-Pro.storekit", "ios/App/CMF-Pro.storekit")
