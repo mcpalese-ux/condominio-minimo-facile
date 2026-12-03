@@ -1,0 +1,23 @@
+# Progetti nativi – candidato 1.0, non distribuito
+
+Architettura: Capacitor 8, sorgente unica index.html, bundle locale www generato da build-web.mjs. Nessun server.url, nessun accesso al gestionale remoto. Il progetto PWA rimane invariato. Il bundle ID provvisorio it.condominiominimofacile.app va confermato prima di firmare; non modificarlo dopo distribuzione senza un piano di migrazione.
+
+## Generazione e compilazione
+Node 22+, Python 3 con Pillow 11.3.0. Android: JDK 21, SDK 36 e Android Studio compatibile; iOS: macOS, Xcode 26+, Ruby xcodeproj. Versioni dirette pin; package-lock prodotto da npm in CI e da consolidare prima del rilascio. Non usare aggiornamenti automatici senza regressione. 
+```
+cd native
+npm install
+npm test
+python3 -m pip install Pillow==11.3.0
+npm run android
+cd android && ./gradlew assembleDebug
+```
+Su macOS, da native: npm run ios (genera progetto Xcode e risorse); aprire ios/App/App.xcodeproj o compilare per simulatore con il workflow. Le cartelle generate non sono sorgenti canoniche; non sovrascrivere progetti con modifiche manuali senza salvare le patch. CI genera entrambi da zero, senza firma distribuzione né account; Android debug APK non è un AAB di produzione e iOS simulatore non installabile su iPhone fisico.
+
+## Dati e integrazioni
+- localStorage e IndexedDB del WebView persistente, sandbox per app. Nessuna migrazione automatica dal browser. Il formato .cmfbackup esistente è mantenuto; import tramite selettore file del sistema in WebView; verifica su dispositivi fisici necessaria, anche per WebCrypto su schema capacitor.
+- Esportazioni (backup cifrato, JSON, allegati, XLSX/CSV/ZIP e ICS) passano al filesystem temporaneo e foglio condivisione nativo. File scritti in chunk, verifica dimensione e nome sicuro. Cache privata fino alla successiva apertura dopo 24 ore (OS può eliminarla prima); nessun upload. Non considerare condivisione come conferma di salvataggio: il backup completo chiede conferma esplicita, preservando il promemoria se annullato. File non cifrati restano non cifrati; avvertire prima di condividerli. Controllare accesso al file da app destinataria.
+- Riepilogo nativo via share sheet, apertura WhatsApp/tel tramite AppLauncher con URL ammessi, verifica del destinatario e blocchi di demo e cambio titolare preservati. La stampa PDF mantiene il percorso web esistente; compatibilità WebView, stampa nativa, anteprima PDF, picker .cmfbackup, foto e condivisione vanno collaudati; nessuna affermazione di parità completa.
+- Android: allowBackup=false e cleartext disabilitato; iOS: privacy manifest preliminare (Filesystem C617.1). Dati locali non cifrati dall'app; backup OS iOS, file temporanei e comportamento WebView richiedono audit. Nessun accesso al filesystem condiviso eccetto azioni esplicite dell'utente.
+- Icona iOS 1024 senza alpha ottenuta dalla risorsa 512 del prodotto (non ridisegnata), launcher Android e splash da asset esistenti, da verificare visivamente.
+- Store: metadati in store-metadata.json, URL privacy/support e identità sviluppatore lasciati null fino ad approvazione. Prima di firma: audit dipendenze/SDK, privacy manifest effettivo, esportazione crittografica, Data Safety/App Privacy, test fisici, screenshot, conformità 4.2 Apple. Nessun acquisto e nessuna submission.

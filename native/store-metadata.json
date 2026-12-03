@@ -1,0 +1,26 @@
+{
+  "status": "draft-not-submitted",
+  "locale": "it-IT",
+  "name": "Condominio Minimo Facile",
+  "subtitle": "Spese e quote condominiali",
+  "shortDescription": "Gestisci spese, quote, incassi e documenti del piccolo condominio.",
+  "description": "Registra le spese comuni, dividi le quote quando applicabile, controlla incassi e saldi e prepara riepiloghi individuali. I dati gestionali rimangono nel contenitore locale dell’app. Esporta copie complete cifrate e ripristinale quando cambi dispositivo. Funziona con risorse incorporate e non richiede un account gestionale. L’app non sostituisce consulenza legale, fiscale o amministrativa.",
+  "keywords": [
+    "condominio",
+    "spese",
+    "quote",
+    "millesimi",
+    "incassi"
+  ],
+  "categoryCandidate": {
+    "ios": "Productivity",
+    "android": "Productivity"
+  },
+  "privacyURL": null,
+  "supportURL": null,
+  "developerName": null,
+  "pricing": null,
+  "appID": "it.condominiominimofacile.app",
+  "screenshots": "Acquisire da build collaudata con soli dati dimostrativi",
+  "reviewNotes": "Demo disponibile; nessun login; apertura WhatsApp manuale; backup protetto tramite password scelta dall’utente. Verificare export compliance e dichiarazioni privacy prima dell’invio."
+}
