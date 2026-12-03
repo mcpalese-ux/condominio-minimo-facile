@@ -1,0 +1,21 @@
+# Preparazione al rilascio del prodotto – candidato PWA
+
+L'app resta una PWA e non viene dichiarata stabile o pubblicata negli store nativi. La numerazione tecnica esistente del repository (1.1) è mantenuta: il traguardo commerciale 1.0 richiede il collaudo finale.
+
+## Configurazione e compatibilità
+
+- Millesimi non conosciuti: `shares: null`, non zero. Sono ammesse spese in parti uguali quando applicabili, oppure una tabella specifica esplicitamente compilata. I riparti per millesimi generali richiedono tutti i valori positivi e la somma esatta di 1.000.
+- L'inserimento successivo di valori effettivi non modifica riparti o quote storiche.
+- I verbali in bozza ammettono valori sconosciuti con conteggi espliciti; per finalizzare occorrono valori effettivi riferiti alla data dell'assemblea.
+- Backup contabile versione 20; lettura versioni precedenti conservata. Le versioni precedenti dell'app potrebbero non leggere backup con millesimi sconosciuti. Chiave locale, versione archivio e IndexedDB invariati. Nessun downgrade senza backup compatibile.
+- Il backup completo cifrato conserva dati e allegati. La password non è recuperabile; nessuna sincronizzazione cloud automatica. Prima del cambio di telefono, verificare file e password e ripristinare sul nuovo dispositivo, senza cancellare quello precedente.
+
+## Gate prima del rilascio stabile
+
+1. Regressione contabile e browser Chromium/WebKit mobile sul commit esatto.
+2. Installazione PWA su iPhone e Android fisici: apertura, modalità offline, aggiornamento senza perdita dati.
+3. Trasferimento cifrato tra dispositivi reali, controllo allegati, WhatsApp manuale e stampa PDF.
+4. Test di leggibilità, accessibilità e prestazioni su telefoni di fascia bassa; controllo dei limiti di memoria e spazio locale.
+5. Revisione indipendente della sicurezza e approvazione esplicita del tag di rilascio.
+
+Test sintetico automatizzato: dieci appartamenti, 120 spese, 100 incassi, calcolo saldi e morosità; non equivale a benchmark su dispositivi fisici.
