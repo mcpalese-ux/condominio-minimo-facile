@@ -24,3 +24,24 @@ PWA: Safari/iPhone e Chrome/Android. Native: solo pacchetti di test autorizzati,
 Nota F03: usare l'esercizio selezionato e la data reale, non alterare l'orologio del telefono. Se la data non consente 12 scadenze scegliere un anno di prova precedente aperto; per F07 usare una data pagamento appartenente all'esercizio scelto. F15/F16 non eseguibili finché non disponibili build installabili autorizzate; registrare BLOCCATO, non PASS.
 ## Gate
 Tutti i test CI sullo SHA del codice esatto, test fisici completati e revisione indipendente di sicurezza prima di un tag stabile. I test PWA non certificano la build nativa. Nessuna rimozione dell'archivio originario fino a verifica completa del ripristino.
+
+## Estensione pre-commerciale — 3 dicembre 2026
+Tutti gli esiti sottostanti sono **DA ESEGUIRE**; F15–F16 e verifiche native sono BLOCCATI fino a pacchetti installabili autorizzati. Per ogni ID registrare piattaforma (PWA/native), modello, OS, SHA/build, data, PASS/FAIL/BLOCCATO/N.A. motivato, evidenza e difetto. Solo archivi sintetici, due dispositivi o profili dedicati, niente acquisti reali.
+| ID | Prova | Risultato atteso | iOS | Android |
+|---|---|---|---|---|
+| F17 | Schermo piccolo, notch/safe area, tastiera e cambio orientamento | Pulsanti raggiungibili, input leggibili, nessuna perdita di draft non dichiarata | ☐ | ☐ |
+| F18 | Voce, zoom testo 200%, contrasto, navigazione e focus | Etichette e ordine comprensibili, nessuna azione critica nascosta | ☐ | ☐ |
+| F19 | File non valido/oltre limite, nome con HTML, PDF/immagine corrotti | Errore leggibile, nessuna esecuzione inattesa o alterazione archivio | ☐ | ☐ |
+| F20 | Backup alterato, allegato con ID in conflitto, interruzione ripristino su fixture | Rifiuto e nessuna sovrascrittura silenziosa; eventuale recovery verificata | ☐ | ☐ |
+| F21 | Spazio ridotto, processo terminato, riavvio telefono, riapertura archivio | Nessun salvataggio dichiarato riuscito se non scritto; recovery e allegati verificati | ☐ | ☐ |
+| F22 | Riparto 100,01 EUR su 3 unità, pagamento, chiusura esercizio | Somma quote esattamente 100,01 EUR; cassa e saldi coerenti; blocchi esercizio rispettati | ☐ | ☐ |
+| F23 | Esporta PDF/XLSX/CSV/ICS e apri con app reali; stampa/annulla condivisione | Importi coerenti, file leggibili, scelta manuale destinatario; niente invii automatici | ☐ | ☐ |
+| F24 | Offline iniziale/riavvio dopo setup; osserva traffico release e permessi | Gestione disponibile offline, nessun invio gestionale inatteso; licenza/servizi esterni secondo policy | ☐ | ☐ |
+| F25 | Solo dopo futura autorizzazione sandbox: acquisto test, pending, restore, revoca, reboot, reinstallazione su profilo test | Entitlement verificato, nessun doppio addebito, no sblocco da backup; dati sempre leggibili | ☐ | ☐ |
+| F26 | Installazione/aggiornamento firma di test, onboarding, schede store, privacy/supporto | Versioni e identità coerenti, monoutente evidente, dati preservati, link reali; niente store pubblico | ☐ | ☐ |
+
+### Note di quadratura
+F06 saldi +30/0/−45/−90 sono posizioni a credito positivo e debito negativo come presentazione; il modello interno accountingFor usa segno opposto (debito positivo). F08: crediti 30, debiti 135, cassa 75, non pagato 80; conservare evidenze senza nominativi reali. F25 oggi BLOCCATO: nessun acquisto commerciale abilitato e Android PRO non attivabile. Il test di licenza simulata non sostituisce F25.
+
+### Verbale da compilare per ogni dispositivo
+Modello / OS / app-PWA / versione e build / SHA / data / tester / ID prova / esito / evidenza / difetto e severità / eventuale retest. Registrare N.A. solo con motivo; nessuna promozione a stabile con gate bloccanti. Firma commerciale e verifiche store richiedono approvazione separata.
