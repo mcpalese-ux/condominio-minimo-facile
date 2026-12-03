@@ -9,3 +9,19 @@ target.source_build_phase.add_file_reference(source, true)
 license = group.files.find { |f| f.path == "CMFLicensePlugin.swift" } || group.new_file("CMFLicensePlugin.swift")
 target.source_build_phase.add_file_reference(license, true)
 project.save
+
+# Separate shared local StoreKit scheme; never modify the default App scheme.
+require "fileutils"
+require "rexml/document"
+scheme_dir = "ios/App/App.xcodeproj/xcshareddata/xcschemes"
+base = File.join(scheme_dir, "App.xcscheme")
+abort "Default App scheme missing" unless File.file?(base)
+FileUtils.cp("CMF-Pro.storekit", "ios/App/CMF-Pro.storekit")
+doc = REXML::Document.new(File.read(base))
+launch = doc.root.elements["LaunchAction"] or abort "LaunchAction missing"
+launch.attributes["buildConfiguration"] = "Debug"
+args = launch.elements["CommandLineArguments"] || launch.add_element("CommandLineArguments")
+args.add_element("CommandLineArgument", {"argument"=>"--cmf-storekit-local-test", "isEnabled"=>"YES"})
+launch.delete_element("StoreKitConfigurationFileReference")
+launch.add_element("StoreKitConfigurationFileReference", {"identifier"=>"../../CMF-Pro.storekit"})
+File.open(File.join(scheme_dir, "CMF-StoreKit-Local.xcscheme"), "w"){|out| doc.write(out, 2)}
