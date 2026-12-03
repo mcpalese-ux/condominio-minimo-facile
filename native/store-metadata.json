@@ -19,7 +19,16 @@
   "privacyURL": null,
   "supportURL": null,
   "developerName": null,
-  "pricing": null,
+  "pricing": {
+    "model": "freemium",
+    "freeApartments": 3,
+    "proProductId": "cmf_pro_lifetime",
+    "type": "non-consumable",
+    "proPriceEUR": 29.99,
+    "technicalMaxApartments": 10,
+    "status": "test-only",
+    "realPurchasesEnabled": false
+  },
   "appID": "it.condominiominimofacile.app",
   "screenshots": "Acquisire da build collaudata con soli dati dimostrativi",
   "reviewNotes": "Demo disponibile; nessun login; apertura WhatsApp manuale; backup protetto tramite password scelta dall’utente. Verificare export compliance e dichiarazioni privacy prima dell’invio."
