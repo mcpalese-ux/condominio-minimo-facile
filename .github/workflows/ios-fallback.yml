@@ -12,7 +12,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   ios-debug:
-    runs-on: macos-15
+    runs-on: macos-26-intel
     timeout-minutes: 35
     defaults:
       run:
@@ -46,7 +46,8 @@ jobs:
             native/package-lock.json
           if-no-files-found: error
   ios-runtime:
-    runs-on: macos-15
+    needs: ios-debug
+    runs-on: macos-26-intel
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -78,7 +79,8 @@ jobs:
           name: native-runtime-ios-results
           path: native-smoke-ios-*.json
   ios-commercial:
-    runs-on: macos-15
+    needs: ios-runtime
+    runs-on: macos-26-intel
     timeout-minutes: 60
     env:
       CMF_EDITION: commercial
