@@ -1,0 +1,46 @@
+name: Native resolved dependency audit (no builds)
+on:
+  push:
+    branches: [ci/ios-runtime-consolidation]
+    paths:
+      - '.github/workflows/native-dependency-audit.yml'
+      - 'scripts/audit-native-dependencies.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: cmf-native-dependency-audit
+  cancel-in-progress: false
+jobs:
+  audit-native:
+    if: github.ref == 'refs/heads/ci/ios-runtime-consolidation'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: cmf-physical-android-debug
+          run-id: 47365173972
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: evidence/android
+      - uses: actions/download-artifact@v4
+        with:
+          name: cmf-physical-ios-debug-unsigned
+          run-id: 47365173972
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: evidence/ios
+      - name: Audit resolved Maven and Swift dependencies (no build)
+        run: python3 scripts/audit-native-dependencies.py
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cmf-native-dependency-audit
+          path: native-audit/
+          if-no-files-found: error
+          retention-days: 30
