@@ -79,9 +79,11 @@ elif platform=="android":
         main.write_text(main.read_text().replace("CMFLicensePlugin.class","CMFCommercialEntitlements.class"))
         shutil.copyfile(here/"platform/CMFCommercialEntitlements.java",src/"CMFCommercialEntitlements.java")
         shutil.copyfile(here/"platform/CMFOfflineEntitlement.java",src/"CMFOfflineEntitlement.java")
+        for f in ["CMFPlayProtocolClient.java","CMFPlayHttpsTransport.java"]: shutil.copyfile(here/"platform"/f,src/f)
     else:
         (src/"CMFCommercialEntitlements.java").unlink(missing_ok=True)
         (src/"CMFOfflineEntitlement.java").unlink(missing_ok=True)
+        for f in ["CMFPlayProtocolClient.java","CMFPlayHttpsTransport.java"]: (src/f).unlink(missing_ok=True)
         shutil.copyfile(here/"platform/CMFLicensePlugin.java",src/"CMFLicensePlugin.java")
     gradle=here/"android/app/build.gradle"
     text=gradle.read_text()

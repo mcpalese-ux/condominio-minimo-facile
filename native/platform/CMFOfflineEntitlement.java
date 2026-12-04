@@ -74,7 +74,16 @@ final class CMFOfflineEntitlement {
   long iat=p.getLong("iat"),exp=p.getLong("exp");if(p.getLong("seq")<=0||iat<=0||exp-iat!=MAX_AGE)throw new GeneralSecurityException("invalid duration");
   return p;
  }
- // Only a future authenticated native transport may call this; never exposed as a plugin method.
+ // Validate exact response scope before persisting; never exposed to JavaScript.
+ synchronized void acceptForPurchase(String lease,String owner,String tokenHash,String status) throws Exception{
+  JSONObject p=verify(lease,owner);
+  if(tokenHash==null||!tokenHash.equals(p.getString("tokenHash"))||!status.equals(p.getString("status")))throw new GeneralSecurityException("response scope mismatch");
+  accept(lease,owner);
+ }
+ synchronized boolean activeFor(String owner,String tokenHash){
+  try{JSONObject r=read();return r!=null&&owner.equals(r.getString("owner"))&&tokenHash.equals(r.getString("tokenHash"))&&active();}catch(Exception e){return false;}
+ }
+ // Only internal authenticated native transport may call this; never exposed as a plugin method.
  synchronized void accept(String lease,String authenticatedOwner) throws Exception{
   JSONObject p=verify(lease,authenticatedOwner);long now=System.currentTimeMillis(),elapsed=SystemClock.elapsedRealtime();int boot=boot();
   if(boot<0||p.getLong("iat")>now+SKEW||p.getLong("exp")<=now)throw new GeneralSecurityException("invalid time");
