@@ -25,6 +25,7 @@ async function report(value){await Filesystem.writeFile({path:file,directory:Dir
      await CMFNative.simulatePlayEvent("cancelled");check(!CMFNative.license().pro,"Play synthetic cancelled stays FREE");
    }
    await CMFNative.purchaseTest();check(CMFNative.license().pro,"simulated purchase unlocks PRO");
+   check(CMFNative.canAddUnit(9,true)&&!CMFNative.canAddUnit(10,true),"PRO eleventh unit blocked by shared policy");
    if(Capacitor.getPlatform()==="android"){
      await CMFNative.purchaseTest();check(CMFNative.license().pro,"Play synthetic repeated purchase idempotent");
    }

@@ -81,6 +81,7 @@ jobs:
       - run: |
           cd native
           npm install --no-audit --no-fund
+          npm test
           npm run ios
           CMF_SMOKE_ONLY=1 node smoke/prepare.mjs
           npx cap copy ios
