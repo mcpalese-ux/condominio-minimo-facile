@@ -1,0 +1,245 @@
+name: Precommercial hardening and physical Debug candidates
+on:
+  push:
+    branches: [ci/ios-runtime-consolidation]
+    paths:
+      - '.github/workflows/precommercial-hardening.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: cmf-hardening-${{ github.ref }
+  cancel-in-progress: false
+jobs:
+  audit:
+    if: github.ref == 'refs/heads/ci/ios-runtime-consolidation'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Resolve lockfile, inventory and audit npm
+        working-directory: native
+        run: |
+          set -euo pipefail
+          mkdir -p ../hardening
+          node --version > ../hardening/toolchain.txt
+          npm --version >> ../hardening/toolchain.txt
+          if [ ! -f package-lock.json ]; then
+            npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+          fi
+          npm ci --ignore-scripts --no-audit --no-fund
+          cp package-lock.json ../hardening/package-lock.json
+          sha256sum package-lock.json > ../hardening/npm-lock.sha256
+          npm sbom --sbom-format cyclonedx > ../hardening/npm.cdx.json
+          npm sbom --sbom-format spdx > ../hardening/npm.spdx.json
+          jq -r '.packages[] | [.name,.versionInfo,.licenseDeclared,.licenseConcluded] | @tsv' ../hardening/npm.spdx.json > ../hardening/npm-licenses.tsv
+          set +e
+          npm audit --json > ../hardening/npm-audit.json 2> ../hardening/npm-audit.stderr
+          rc=$?
+          set -e
+          printf 'npm audit exit=%s\n' "$rc" | tee ../hardening/npm-audit-status.txt
+          jq '.metadata.vulnerabilities // .error // "No recognized result"' ../hardening/npm-audit.json
+      - name: Check reproducibility of native web assets with resolved lock
+        working-directory: native
+        run: |
+          set -euo pipefail
+          npm ci --no-audit --no-fund
+          for n in 1 2; do
+            npm run web
+            (cd www && find . -type f -print0 | sort -z | xargs -0 sha256sum) > "../hardening/web-$n.sha256"
+          done
+          diff -u ../hardening/web-1.sha256 ../hardening/web-2.sha256
+          cmp package-lock.json ../hardening/package-lock.json
+          echo "PASS: same-lock web assets match; not a native binary reproducibility claim"
+      - name: OSV vulnerability and license inventory (npm and pinned Pillow)
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 2 -o "$RUNNER_TEMP/osv-scanner" https://github.com/google/osv-scanner/releases/download/v2.2.4/osv-scanner_linux_amd64
+          echo "7702cd1e5d9f5059dd9570f4ad967f27d3c5f5391b371ec937b384c238177f55  $RUNNER_TEMP/osv-scanner" | sha256sum -c -
+          chmod +x "$RUNNER_TEMP/osv-scanner"
+          printf 'Pillow==11.3.0\n' > hardening/requirements.txt
+          set +e
+          "$RUNNER_TEMP/osv-scanner" scan source --format json --licenses --all-packages -L native/package-lock.json -L hardening/requirements.txt > hardening/osv.json 2> hardening/osv.stderr
+          rc=$?
+          set -e
+          printf 'OSV exit=%s\n' "$rc" | tee hardening/osv-status.txt
+          jq -e 'type == "object"' hardening/osv.json >/dev/null
+      - name: Scan fetched Git history for secrets (redacted summary only)
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 2 -O https://github.com/gitleaks/gitleaks/releases/download/v8.24.2/gitleaks_8.24.2_linux_x64.tar.gz
+          curl -fsSL --retry 2 -O https://github.com/gitleaks/gitleaks/releases/download/v8.24.2/gitleaks_8.24.2_checksums.txt
+          grep ' gitleaks_8.24.2_linux_x64.tar.gz$' gitleaks_8.24.2_checksums.txt | sha256sum -c -
+          tar -xzf gitleaks_8.24.2_linux_x64.tar.gz gitleaks
+          cd "$GITHUB_WORKSPACE"
+          set +e
+          "$RUNNER_TEMP/gitleaks" git --log-opts="--all" --redact=100 --report-format json --report-path "$RUNNER_TEMP/gitleaks-report.json" . > "$RUNNER_TEMP/gitleaks.log" 2>&1
+          rc=$?
+          set -e
+          printf 'Gitleaks exit=%s\n' "$rc" | tee hardening/gitleaks-status.txt
+          if [ -f "$RUNNER_TEMP/gitleaks-report.json" ]; then
+            jq '[.[] | {RuleID,File,StartLine,Commit}]' "$RUNNER_TEMP/gitleaks-report.json" > hardening/gitleaks-summary.json
+            jq 'length' hardening/gitleaks-summary.json
+          elif [ "$rc" = 0 ]; then
+            echo '[]' > hardening/gitleaks-summary.json
+          else
+            echo "Scanner did not produce a report" >> hardening/gitleaks-status.txt
+            exit 2
+          fi
+      - name: Upload audit evidence (not a release approval)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cmf-hardening-audit
+          path: hardening/
+          if-no-files-found: error
+          retention-days: 30
+  android-debug:
+    needs: audit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: cmf-hardening-audit
+          path: hardening
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install Pillow==11.3.0
+      - name: Build Debug only; no emulator or runtime re-test
+        run: |
+          set -euo pipefail
+          cp hardening/package-lock.json native/package-lock.json
+          cd native
+          npm ci --no-audit --no-fund
+          npm run android
+          cd android
+          ./gradlew --no-daemon assembleDebug
+          ./gradlew --no-daemon :app:dependencies --configuration debugRuntimeClasspath > ../../android-debug-dependencies.txt
+      - name: Verify APK debug signature and collect provenance
+        run: |
+          set -euo pipefail
+          mkdir -p physical-android
+          cp native/android/app/build/outputs/apk/debug/*.apk physical-android/
+          cp android-debug-dependencies.txt hardening/npm-lock.sha256 physical-android/
+          apk="$(find physical-android -maxdepth 1 -name '*.apk' -print -quit)"
+          signer="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -1)"
+          "$signer" verify --verbose --print-certs "$apk" > physical-android/apk-signature.txt
+          printf '%s\n' "$GITHUB_SHA" > physical-android/source-sha.txt
+          (cd physical-android && sha256sum ./*.apk > apk.sha256)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cmf-physical-android-debug
+          path: physical-android/
+          if-no-files-found: error
+          retention-days: 30
+  ios-device-debug:
+    needs: audit
+    runs-on: macos-26-intel
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: cmf-hardening-audit
+          path: hardening
+      - run: sudo xcode-select -s /Applications/Xcode_26.3.app/Contents/Developer && xcodebuild -version
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install Pillow==11.3.0
+      - run: ruby -rxcodeproj -e 'puts Xcodeproj::VERSION' || gem install xcodeproj --no-document --user-install
+      - name: Compile physical device Debug unsigned; no simulator or StoreKit re-test
+        run: |
+          set -euo pipefail
+          cp hardening/package-lock.json native/package-lock.json
+          cd native
+          npm ci --no-audit --no-fund
+          npm run ios
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build-ios-device CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+      - name: Verify device platform, collect dependency resolution and provenance
+        run: |
+          set -euo pipefail
+          mkdir -p physical-ios
+          app=native/build-ios-device/Build/Products/Debug-iphoneos/App.app
+          xcrun vtool -show-build "$app/App" | tee physical-ios/platform.txt
+          grep -Eq 'platform[[:space:]]+IOS$' physical-ios/platform.txt
+          test ! -f "$app/embedded.mobileprovision"
+          if codesign -dv "$app" 2>/dev/null; then echo "Unexpected signature"; exit 1; fi
+          find native/ios native/build-ios-device -name Package.resolved -type f -print > physical-ios/spm-lock-paths.txt
+          while IFS= read -r p; do
+            mkdir -p "physical-ios/spm/$(dirname "$p")"
+            cp "$p" "physical-ios/spm/$p"
+          done < physical-ios/spm-lock-paths.txt
+          cp hardening/npm-lock.sha256 physical-ios/
+          printf '%s\n' "$GITHUB_SHA" > physical-ios/source-sha.txt
+          ditto -c -k --keepParent "$app" physical-ios/cmf-ios-device-debug-unsigned.zip
+          (cd physical-ios && shasum -a 256 cmf-ios-device-debug-unsigned.zip > app.sha256)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cmf-physical-ios-debug-unsigned
+          path: physical-ios/
+          if-no-files-found: error
+          retention-days: 30
+  record-lock:
+    needs: audit
+    if: github.ref == 'refs/heads/ci/ios-runtime-consolidation'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: cmf-hardening-audit
+          path: hardening
+      - name: Validate and commit only resolved npm lockfile
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, pathlib, urllib.parse
+          p=json.loads(pathlib.Path("native/package.json").read_text())
+          lock=json.loads(pathlib.Path("hardening/package-lock.json").read_text())
+          assert lock["lockfileVersion"] == 3
+          root=lock["packages"][""]
+          for k in ("dependencies","devDependencies"):
+              assert root[k] == p[k]
+          for name, item in lock["packages"].items():
+              if not name: continue
+              u=urllib.parse.urlsplit(item["resolved"])
+              assert u.scheme=="https" and u.hostname=="registry.npmjs.org" and not u.username and not u.password
+              assert item["integrity"].startswith("sha")
+          PY
+          test "$(git ls-remote origin refs/heads/ci/ios-runtime-consolidation | cut -f1)" = "$GITHUB_SHA"
+          cp hardening/package-lock.json native/package-lock.json
+          git add native/package-lock.json
+          if git diff --cached --quiet; then echo "Lockfile already identical"; exit 0; fi
+          test "$(git diff --cached --name-only)" = "native/package-lock.json"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "build: record audited npm lockfile [skip ci]"
+          git push origin HEAD:refs/heads/ci/ios-runtime-consolidation
