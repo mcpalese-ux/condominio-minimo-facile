@@ -52,3 +52,6 @@ Base documentale `c8fe8516dcd2fd30f2b35eb91f05b5acc855d39b`; codice collaudato `
 - Gate audit delle dipendenze Debug: CHIUSO nel perimetro documentato; non copre plugin di build Gradle, SDK di sistema, eventuali componenti interni dei binari, dipendenze della futura build commerciale o CVE non censiti. Nessuna dichiarazione di riproducibilità binaria completa o sicurezza assoluta. Conservare artefatti e inventario per confronto al gate finale release. Nessun costo attivato, merge main, deploy, acquisto reale, nuovo modulo o duplicazione di test. NO-GO vendita invariato.
 
 Per il collaudo usare i pacchetti aggiornati e il protocollo COLLAUDO-DISPOSITIVI.md, non gli artefatti precedenti alle correzioni tar/Pillow. Restano aperti firma iOS fisica, collaudo fisico, licenze commerciali, verifica privacy/traffico e notices, audit indipendente e binari release esatti.
+
+## Pronti al collaudo fisico privato
+[Guida operativa](AVVIO-COLLAUDO-FISICO.md), [matrice privacy e prerequisiti](DISTRIBUZIONE-COMMERCIALE.md) e [gate licenze](LICENZE-PRECOMMERCIALE.md) aggiornati. Nessun nuovo audit o test duplicato. Firma iOS e prova fisica richiedono dispositivi reali; la possibilità gratuita non è prova di installazione riuscita. NO-GO vendita.
