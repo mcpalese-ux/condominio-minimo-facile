@@ -19,6 +19,9 @@ test.source_build_phase.add_file_reference(group.new_file("CMFStoreKitTests.swif
 test.resources_build_phase.add_file_reference(group.new_file("CMF-Pro.storekit"), true)
 test.build_configurations.each do |c|
   c.build_settings.merge!({
+    # Explicit product/executable names: Xcode otherwise resolves the bundle to PlugIns/.xctest.
+    "PRODUCT_NAME" => name,
+    "EXECUTABLE_NAME" => name,
     "PRODUCT_BUNDLE_IDENTIFIER" => "it.condominiominimofacile.app.storekittests",
     "GENERATE_INFOPLIST_FILE" => "YES",
     "SWIFT_VERSION" => "5.0",
