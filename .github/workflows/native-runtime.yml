@@ -29,10 +29,10 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: python -m pip install Pillow==11.3.0
+      - run: python -m pip install Pillow==13.0.0
       - run: |
           cd native
-          npm install --no-audit --no-fund
+          npm ci --no-audit --no-fund
           npm run android
           CMF_SMOKE_ONLY=1 node smoke/prepare.mjs
           npx cap copy android
@@ -76,11 +76,11 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: python -m pip install Pillow==11.3.0
+      - run: python -m pip install Pillow==13.0.0
       - run: ruby -rxcodeproj -e 'puts Xcodeproj::VERSION' || gem install xcodeproj --no-document --user-install
       - run: |
           cd native
-          npm install --no-audit --no-fund
+          npm ci --no-audit --no-fund
           npm test
           npm run ios
           CMF_SMOKE_ONLY=1 node smoke/prepare.mjs

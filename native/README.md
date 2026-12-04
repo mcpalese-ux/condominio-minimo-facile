@@ -3,12 +3,12 @@
 Architettura: Capacitor 8, sorgente unica index.html, bundle locale www generato da build-web.mjs. Nessun server.url, nessun accesso al gestionale remoto. Il progetto PWA rimane invariato. Il bundle ID provvisorio it.condominiominimofacile.app va confermato prima di firmare; non modificarlo dopo distribuzione senza un piano di migrazione.
 
 ## Generazione e compilazione
-Node 22+, Python 3 con Pillow 11.3.0. Android: JDK 21, SDK 36 e Android Studio compatibile; iOS: macOS, Xcode 26+, Ruby xcodeproj. Versioni dirette pin; package-lock prodotto da npm in CI e da consolidare prima del rilascio. Non usare aggiornamenti automatici senza regressione. 
+Node 22+, Python 3 con Pillow 13.0.0. Android: JDK 21, SDK 36 e Android Studio compatibile; iOS: macOS, Xcode 26+, Ruby xcodeproj. Versioni dirette pin; package-lock versionato da CI; da rigenerare e validare dopo modifiche alle dipendenze. Non usare aggiornamenti automatici senza regressione. 
 ```
 cd native
 npm install
 npm test
-python3 -m pip install Pillow==11.3.0
+python3 -m pip install Pillow==13.0.0
 npm run android
 cd android && ./gradlew assembleDebug
 ```

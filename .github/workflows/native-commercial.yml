@@ -31,8 +31,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: python -m pip install Pillow==11.3.0
-      - run: npm install --no-audit --no-fund && npm test && npm run android
+      - run: python -m pip install Pillow==13.0.0
+      - run: npm ci --no-audit --no-fund && npm test && npm run android
         working-directory: native
       - run: ./gradlew --no-daemon assembleRelease
         working-directory: native/android
@@ -56,9 +56,9 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: python -m pip install Pillow==11.3.0
+      - run: python -m pip install Pillow==13.0.0
       - run: ruby -rxcodeproj -e 'puts Xcodeproj::VERSION' || gem install xcodeproj --no-document --user-install
-      - run: npm install --no-audit --no-fund && npm test && npm run ios
+      - run: npm ci --no-audit --no-fund && npm test && npm run ios
         working-directory: native
       - run: xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build-ios CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
         working-directory: native

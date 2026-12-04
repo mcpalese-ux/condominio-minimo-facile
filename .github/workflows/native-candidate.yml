@@ -28,8 +28,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: python -m pip install Pillow==11.3.0
-      - run: npm install --no-audit --no-fund
+      - run: python -m pip install Pillow==13.0.0
+      - run: npm ci --no-audit --no-fund
       - run: npm test
       - run: npm run android
       - run: |
@@ -61,9 +61,9 @@ jobs:
         with:
           python-version: '3.12'
       - run: xcodebuild -version
-      - run: python -m pip install Pillow==11.3.0
+      - run: python -m pip install Pillow==13.0.0
       - run: ruby -rxcodeproj -e 'puts Xcodeproj::VERSION' || gem install xcodeproj --no-document --user-install
-      - run: npm install --no-audit --no-fund
+      - run: npm ci --no-audit --no-fund
       - run: npm test
       - run: npm run ios
       - run: xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build-ios CODE_SIGNING_ALLOWED=NO build
