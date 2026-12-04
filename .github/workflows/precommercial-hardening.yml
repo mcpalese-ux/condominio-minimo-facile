@@ -8,7 +8,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: cmf-hardening-${{ github.ref }
+  group: cmf-hardening-${{ github.ref }}
   cancel-in-progress: false
 jobs:
   audit:
