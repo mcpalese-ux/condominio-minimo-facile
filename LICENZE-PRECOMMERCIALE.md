@@ -24,3 +24,10 @@ Fonti: https://developer.apple.com/documentation/storekittest/sktestsession ; ht
 
 ## Riesame dei gate — 4 dicembre 2026
 Le evidenze locali documentate nella checklist confermano il test StoreKit locale purchase/restore/refund e gli smoke sintetici Keychain/Keystore, non una transazione commerciale. FREE 3 / PRO 10 appartamenti, 29,99 EUR una tantum: prezzo futuro, non attivo. Il downgrade deve preservare accesso ai dati esistenti, backup e ripristino; le prove sintetiche precedenti sono positive, la prova fisica resta aperta. Android commerciale rimane fail-closed fino a validazione reale autorizzata; non introdurre fallback permissivi. Nessun acquisto, nuovo servizio, pubblicazione o modifica applicativa in questo consolidamento. Revisione documentale, non audit indipendente né certificazione end-to-end. Gate NO-GO invariato.
+
+## Audit statico codice FREE/PRO — 4 dicembre 2026
+- `native/license-policy.mjs`: FREE_LIMIT=3, controlli mutazioni avanzate e ripristino backup; `canAddUnit` e `mutationAllowed` non applicano un massimo PRO di 10 in questo livello. Verificare anche il gate commerciale generato e UI prima di qualificare la discrepanza come bug end-to-end. Nessuna modifica applicativa preventiva.
+- `native/license-bridge.mjs`: contatore generation impedisce risposte asincrone obsolete; errori di refresh revocano lo stato locale. `licenseState` accetta solo entitlement test, non production.
+- Swift: Keychain ThisDeviceOnly, verifica valore, debug-only; StoreKit verifica prodotto non consumabile, ambiente xcode, revoca e upgrade. Acquisto esplicitamente rifiutato. XCTest usa SKTestSession e currentEntitlements, non Product.purchase/AppStore.sync.
+- Java: HMAC AndroidKeyStore, confronto constant-time, transizioni simulate e gate debuggable; query Play read-only senza sblocco, acknowledge o acquisto. Nessun test Android rilanciato.
+- NO-GO commerciale invariato; nessun costo o acquisto reale, dati e backup intatti. Audit statico parziale, non indipendente.

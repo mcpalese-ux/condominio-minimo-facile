@@ -2,7 +2,7 @@ name: Native runtime smoke (synthetic data)
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, ci/ios-runtime-consolidation]
     paths:
       - 'native/**'
       - 'index.html'
@@ -14,6 +14,7 @@ permissions:
   contents: read
 jobs:
   android-runtime:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
