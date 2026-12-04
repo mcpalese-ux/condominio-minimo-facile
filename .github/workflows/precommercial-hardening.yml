@@ -30,9 +30,8 @@ jobs:
           mkdir -p ../hardening
           node --version > ../hardening/toolchain.txt
           npm --version >> ../hardening/toolchain.txt
-          if [ ! -f package-lock.json ]; then
-            npm install --package-lock-only --ignore-scripts --no-audit --no-fund
-          fi
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+          node -e 'const p=require("./package-lock.json").packages; const t=Object.entries(p).filter(([k])=>k.endsWith("/node_modules/tar")||k==="node_modules/tar"); if(!t.length||t.some(([,v])=>v.version!=="8.0.2"))process.exit(1); console.log("PASS: resolved tar 8.0.2")'
           npm ci --ignore-scripts --no-audit --no-fund
           cp package-lock.json ../hardening/package-lock.json
           sha256sum package-lock.json > ../hardening/npm-lock.sha256
@@ -63,7 +62,7 @@ jobs:
           curl -fsSL --retry 2 -o "$RUNNER_TEMP/osv-scanner" https://github.com/google/osv-scanner/releases/download/v2.2.4/osv-scanner_linux_amd64
           echo "7702cd1e5d9f5059dd9570f4ad967f27d3c5f5391b371ec937b384c238177f55  $RUNNER_TEMP/osv-scanner" | sha256sum -c -
           chmod +x "$RUNNER_TEMP/osv-scanner"
-          printf 'Pillow==11.3.0\n' > hardening/requirements.txt
+          printf 'Pillow==13.0.0\n' > hardening/requirements.txt
           set +e
           "$RUNNER_TEMP/osv-scanner" scan source --format json --licenses --all-packages -L native/package-lock.json -L hardening/requirements.txt > hardening/osv.json 2> hardening/osv.stderr
           rc=$?
@@ -101,6 +100,12 @@ jobs:
           path: hardening/
           if-no-files-found: error
           retention-days: 30
+      - name: Gate builds on scanner results
+        run: |
+          set -euo pipefail
+          grep -qx 'npm audit exit=0' hardening/npm-audit-status.txt
+          grep -qx 'OSV exit=0' hardening/osv-status.txt
+          grep -qx 'Gitleaks exit=0' hardening/gitleaks-status.txt
   android-debug:
     needs: audit
     runs-on: ubuntu-24.04
@@ -123,7 +128,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: python -m pip install Pillow==11.3.0
+      - run: python -m pip install Pillow==13.0.0
       - name: Build Debug only; no emulator or runtime re-test
         run: |
           set -euo pipefail
@@ -170,7 +175,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: python -m pip install Pillow==11.3.0
+      - run: python -m pip install Pillow==13.0.0
       - run: ruby -rxcodeproj -e 'puts Xcodeproj::VERSION' || gem install xcodeproj --no-document --user-install
       - name: Compile physical device Debug unsigned; no simulator or StoreKit re-test
         run: |
