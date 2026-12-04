@@ -30,3 +30,8 @@ Bozze non definitive in privacy.html e condizioni.html. Identificare fornitore e
 
 ## Gate
 CI verde, test dispositivi fisici, audit sicurezza, migrazione verificata, hosting e dominio approvati, identità e privacy/condizioni validate, assistenza attiva, verifica store e autorizzazione esplicita al rilascio. Nessun nuovo modulo gestionale.
+
+## Aggiornamento gate distribuzione — 4 dicembre 2026
+Le build unsigned Android/iOS precedenti risultano effettivamente prodotte (run 47279448507), quindi la vecchia frase «nessuna app nativa prodotta» descriveva una fase precedente. Nessuna build firmata o distribuita. SHA artefatti e739ecf848fa95c47165d8ddada1f02c9ae06046, precedente alla correzione FREE/PRO: non promuovere a release. Il ramo tecnico ha CI verde sul codice df886ba; nessuna pubblicazione nuova. GitHub Pages già attivo su main, non modificato. Repo pubblico, licenza non rilevata; definire titolarità e politica accesso prima della commercializzazione, senza cambiare visibilità ora.
+- Prima del gate finale: dipendenze risolte/lockfile/SBOM, audit vulnerabilità e licenze terze parti, versione unica, firma e pacchetto esatto; approvazione hosting, identità titolare, supporto e URL (ora null). Non usare i prezzi/account o requisiti store riportati in precedenza come verifica aggiornata: ricontrollare le fonti ufficiali prima dell'iscrizione.
+- La build commerciale iOS supporta restore read-only di transazioni production verificate, non acquisto nuovo; Android non può sbloccare PRO. Nessuna console store o servizio attivato. F25 resta bloccato. NO-GO invariato.

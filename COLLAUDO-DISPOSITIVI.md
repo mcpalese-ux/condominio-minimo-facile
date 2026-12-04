@@ -45,3 +45,19 @@ F06 saldi +30/0/−45/−90 sono posizioni a credito positivo e debito negativo 
 
 ### Verbale da compilare per ogni dispositivo
 Modello / OS / app-PWA / versione e build / SHA / data / tester / ID prova / esito / evidenza / difetto e severità / eventuale retest. Registrare N.A. solo con motivo; nessuna promozione a stabile con gate bloccanti. Firma commerciale e verifiche store richiedono approvazione separata.
+
+## Preparazione operativa del collaudo fisico — 4 dicembre 2026
+Ramo `ci/ios-runtime-consolidation`; baseline codice `df886ba3c1bce4d6620550c17c0598bf0c6a18bb`. CI 47313362834 PASS, non ripetere i test automatizzati già conclusi. Tutte le prove fisiche F01–F26 sono non eseguite. Aggiungere F27: su build nativa di test con PRO sintetico, creare 10 unità, tentare l'undicesima, verificare archivio invariato; downgrade FREE, contabilità e allegati accessibili, backup e ripristino consentiti, nuova unità oltre FREE bloccata. PASS solo con evidenza sul dispositivo.
+
+### Pacchetti disponibili (solo prove preliminari, SHA precedente e739ecf)
+- [Android Debug](https://github.com/mcpalese-ux/condominio-minimo-facile/actions/runs/47279448652/artifacts/15815355472): APK di debug, verificarne firma, SHA e installabilità prima di installare su telefono dedicato; non contiene la successiva correzione policy PRO.
+- [iOS Simulator](https://github.com/mcpalese-ux/condominio-minimo-facile/actions/runs/47279448652/artifacts/15814174256): non installabile su iPhone.
+- [iOS device unsigned](https://github.com/mcpalese-ux/condominio-minimo-facile/actions/runs/47279448507/artifacts/15815220816) e [Android commercial unsigned](https://github.com/mcpalese-ux/condominio-minimo-facile/actions/runs/47279448507/artifacts/15813809779): non installabili direttamente; non firmare o distribuire in questa fase. Artefatti precedenti non scaduti al controllo, scadenza dichiarata 4 marzo 2027.
+
+### Sequenza senza spese autorizzate
+1. Registrare modello/OS, spazio disponibile, SHA, tipo pacchetto e hash effettivo. Usare un archivio sintetico dedicato. Per PWA provare su ambiente locale HTTPS isolato già disponibile, senza pubblicare e senza usare l'origine dell'archivio reale; la preview main non valida il ramo. Se ambiente non disponibile registrare BLOCCATO.
+2. Android: APK Debug precedente utilizzabile soltanto per ricognizione su dispositivo di test se firma/installabilità verificate; collaudo conclusivo richiede build Debug dello SHA corretto e approvazione del relativo build. Non reinstallare sopra archivio reale.
+3. iOS: occorrono Mac con Xcode, iPhone, Developer Mode e firma di sviluppo autorizzata. Valutare Personal Team gratuito se compatibile con capacità del progetto e limiti di provisioning; non acquistare membership. Se non disponibile, F15/F16/F26/F27 native BLOCCATE. App unsigned/simulator non sostituiscono il test.
+4. F25 store sandbox rimane BLOCCATO: nessun account/servizio/acquisto attivato. Eseguire prima prove contabili, offline, file, backup, accessibilità e downgrade sintetico. Conservare password separata, verificare ripristino su secondo ambiente dedicato; non cancellare l'originale.
+
+**Verbale pronto da compilare:** ID F01–F27 | piattaforma/OS | SHA/build | esito PASS/FAIL/BLOCCATO/N.A. | evidenza | note. Nessun risultato fisico dichiarato.
