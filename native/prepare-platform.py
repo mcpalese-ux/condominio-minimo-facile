@@ -34,6 +34,7 @@ if platform=="ios":
             splash(w,h).save(f)
     import shutil
     shutil.copyfile(here/"platform/CMFDocumentsPlugin.swift",app/"CMFDocumentsPlugin.swift")
+    shutil.copyfile(here/"platform/CMFStoreKitPolicy.swift",app/"CMFStoreKitPolicy.swift")
     if commercial:
         (app/"CMFLicensePlugin.swift").unlink(missing_ok=True)
         docs=app/"CMFDocumentsPlugin.swift"

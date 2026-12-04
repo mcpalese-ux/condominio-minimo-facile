@@ -58,4 +58,34 @@ final class CMFStoreKitTests: XCTestCase {
         XCTFail("StoreKit local tests must run only on a Debug simulator")
         #endif
     }
+    @MainActor
+    func testCommercialPolicyRejectsLocalTransactions() async throws {
+        #if targetEnvironment(simulator) && DEBUG
+        guard #available(iOS 16.0, *) else { throw XCTSkip("Requires iOS 16+") }
+        let configuration = try XCTUnwrap(Bundle(for: CMFStoreKitTests.self).url(forResource: "CMF-Pro", withExtension: "storekit"))
+        let session = try SKTestSession(contentsOf: configuration)
+        session.resetToDefaultState()
+        session.disableDialogs = true
+        session.clearTransactions()
+        defer { session.clearTransactions(); session.resetToDefaultState() }
+        try session.buyProduct(productIdentifier: productID)
+        try await waitForEntitlement(true)
+        var local = false
+        for await entry in StoreKit.Transaction.currentEntitlements {
+            if CMFStoreKitPolicy.local(entry) { local = true }
+            XCTAssertFalse(CMFStoreKitPolicy.production(entry), "Xcode transaction must never unlock commercial PRO")
+        }
+        XCTAssertTrue(local)
+        let transaction = try XCTUnwrap(session.allTransactions().first(where: { $0.productIdentifier == productID }))
+        try session.refundTransaction(identifier: transaction.identifier)
+        try await waitForEntitlement(false)
+        for await entry in StoreKit.Transaction.currentEntitlements {
+            XCTAssertFalse(CMFStoreKitPolicy.local(entry))
+            XCTAssertFalse(CMFStoreKitPolicy.production(entry))
+        }
+        #else
+        XCTFail("Only Debug simulator with local StoreKit configuration")
+        #endif
+    }
+
 }

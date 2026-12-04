@@ -11,11 +11,13 @@ abort "Use a clean generated iOS project for StoreKit tests" if project.targets.
 dir = "ios/App/#{name}"
 FileUtils.mkdir_p(dir)
 FileUtils.cp("storekit-tests/CMFStoreKitTests.swift", dir)
+FileUtils.cp("platform/CMFStoreKitPolicy.swift", dir)
 FileUtils.cp("CMF-Pro.storekit", dir)
 group = project.main_group.new_group(name, name)
 test = project.new_target(:unit_test_bundle, name, :ios, "16.0")
 test.add_dependency(app)
 test.source_build_phase.add_file_reference(group.new_file("CMFStoreKitTests.swift"), true)
+test.source_build_phase.add_file_reference(group.new_file("CMFStoreKitPolicy.swift"), true)
 test.resources_build_phase.add_file_reference(group.new_file("CMF-Pro.storekit"), true)
 test.build_configurations.each do |c|
   c.build_settings.merge!({

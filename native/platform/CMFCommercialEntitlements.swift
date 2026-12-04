@@ -16,9 +16,7 @@ public class CMFCommercialEntitlements: CAPPlugin, CAPBridgedPlugin {
  private func inspect() async -> [String:Any] {
   guard #available(iOS 16.0, *) else {return snapshot(false,"unavailable")}
   for await item in Transaction.currentEntitlements {
-   if case .verified(let tx)=item, tx.productID==productID,
-      tx.productType == .nonConsumable, tx.environment == .production,
-      tx.revocationDate == nil, !tx.isUpgraded {
+   if CMFStoreKitPolicy.production(item) {
     return snapshot(true,"purchased")
    }
   }

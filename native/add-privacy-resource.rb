@@ -6,6 +6,8 @@ ref = group.files.find { |f| f.path == "PrivacyInfo.xcprivacy" } || group.new_fi
 target.resources_build_phase.add_file_reference(ref, true)
 source = group.files.find { |f| f.path == "CMFDocumentsPlugin.swift" } || group.new_file("CMFDocumentsPlugin.swift")
 target.source_build_phase.add_file_reference(source, true)
+policy = group.files.find { |f| f.path == "CMFStoreKitPolicy.swift" } || group.new_file("CMFStoreKitPolicy.swift")
+target.source_build_phase.add_file_reference(policy, true)
 commercial = ENV.fetch("CMF_EDITION", "test") == "commercial"
 license = group.files.find { |f| f.path == "CMFLicensePlugin.swift" }
 if commercial
