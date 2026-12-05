@@ -1,0 +1,50 @@
+name: Debian commercial infrastructure - local synthetic tests
+on:
+  push:
+    branches: [ci/ios-runtime-consolidation]
+    paths: ['.github/workflows/commercial-debian-preparation.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: cmf-commercial-debian-preparation
+  cancel-in-progress: false
+jobs:
+  local-infrastructure:
+    if: github.ref == 'refs/heads/ci/ios-runtime-consolidation'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.2'
+      - name: New HTTP identity and disabled infrastructure tests only
+        run: |
+          set -o pipefail
+          node --test native/validator/local-service.test.mjs | tee local-infrastructure-results.log
+      - name: Verify offline staging without installation or credentials
+        run: |
+          set -euo pipefail
+          bash -n ops/cmf-validator-test/stage-local-test.sh
+          node --check ops/cmf-validator-test/generate-fixture.mjs
+          node --check native/validator/local-service.mjs
+          dest="$RUNNER_TEMP/cmf-offline-test-bundle"
+          bash ops/cmf-validator-test/stage-local-test.sh "$dest"
+          (cd "$dest" && sha256sum -c SHA256SUMS)
+          test "$(find "$dest" -type f | wc -l)" -eq 12
+          test ! -e "$dest/credentials"
+          test ! -e "$dest/allow-local-test"
+          if bash ops/cmf-validator-test/stage-local-test.sh "$dest"; then
+            echo "Existing destination must not be overwritten" >&2; exit 1
+          fi
+          rm -rf "$dest"
+          echo "PASS: offline preparation, no activation, no overwrite" | tee -a local-infrastructure-results.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cmf-debian-local-preparation-evidence
+          path: local-infrastructure-results.log
+          if-no-files-found: error
