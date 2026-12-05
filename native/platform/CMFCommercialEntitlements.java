@@ -22,6 +22,9 @@ public class CMFCommercialEntitlements extends Plugin {
   Session(String owner,CMFPlayProtocolClient validator){this.owner=owner;this.validator=validator;}
  }
  private Session authenticatedSession(){return null;}
+ private static String observation(int code){
+  return code==BillingClient.BillingResponseCode.SERVICE_DISCONNECTED||code==BillingClient.BillingResponseCode.SERVICE_UNAVAILABLE||code==BillingClient.BillingResponseCode.NETWORK_ERROR?"unavailable":"verification-required";
+ }
  private JSObject snapshot(String status){
   JSObject o=new JSObject();o.put("product",PRODUCT);o.put("platform","android");o.put("environment","production");
   boolean pro="purchased".equals(status);
@@ -94,10 +97,10 @@ public class CMFCommercialEntitlements extends Plugin {
      @Override public void onBillingServiceDisconnected(){reconcile.accept("unavailable",null);}
      @Override public void onBillingSetupFinished(BillingResult result){
       if(done.get())return;
-      if(result.getResponseCode()!=BillingClient.BillingResponseCode.OK){reconcile.accept("unavailable",null);return;}
+      if(result.getResponseCode()!=BillingClient.BillingResponseCode.OK){reconcile.accept(observation(result.getResponseCode()),null);return;}
       client.queryPurchasesAsync(QueryPurchasesParams.newBuilder().setProductType(BillingClient.ProductType.INAPP).build(),(billing,purchases)->{
        if(done.get())return;
-       if(billing.getResponseCode()!=BillingClient.BillingResponseCode.OK){reconcile.accept("unavailable",null);return;}
+       if(billing.getResponseCode()!=BillingClient.BillingResponseCode.OK){reconcile.accept(observation(billing.getResponseCode()),null);return;}
        boolean owned=false;for(Purchase p:purchases)if(p.getProducts().contains(PRODUCT))owned=true;
        if(!buy||owned){check.accept(purchases);return;}
        if(!REAL_PURCHASES_ENABLED||session==null){finish.accept("unavailable");return;}

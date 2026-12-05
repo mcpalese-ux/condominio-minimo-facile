@@ -13,7 +13,8 @@ let started=false;
 export async function watchLicense(){
  if(started||!Capacitor.isNativePlatform())return;
  started=true;
- try{await plugin.addListener("licenseChanged",()=>{lifecycle.invalidate().catch(()=>{});});}catch{ /* foreground refresh remains available */ }
+ try{await plugin.addListener("licenseChanged",()=>{lifecycle.invalidate().catch(()=>{});});await lifecycle.invalidate();}catch{ /* foreground refresh remains available */ }
+ window.addEventListener("online",()=>{if(!document.hidden)lifecycle.invalidate().catch(()=>{});});
  // Only active/pending entitlements are polled; no background scheduler.
- setInterval(()=>{if(!document.hidden&&(license().pro||["pending","verification-required"].includes(license().status)))lifecycle.refresh().catch(()=>{});},60000);
+ setInterval(()=>{if(!document.hidden&&(license().pro||["purchased","pending","verification-required"].includes(license().status)))lifecycle.refresh().catch(()=>{});},60000);
 }
