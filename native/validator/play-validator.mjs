@@ -39,7 +39,7 @@ function signed(payload,key){
 // device is a hash of the registered device public key, not an arbitrary identifier.
 export async function reconcile({lookup,registry,privateKey,token,owner,device,now=Date.now()}){
  if(!id(owner)||!id(device)||typeof token!=="string"||!token||token.length>4096)throw Error("invalid identity");
- const purchase=await lookup(token);
+ const purchase=await lookup(token,owner);
  if(purchase?.obfuscatedExternalAccountId!==owner)throw Error("account binding not verified");
  if(purchase.productId!==undefined&&purchase.productId!==PRODUCT)throw Error("product mismatch");
  if(purchase.purchaseToken!==undefined&&purchase.purchaseToken!==token)throw Error("token mismatch");

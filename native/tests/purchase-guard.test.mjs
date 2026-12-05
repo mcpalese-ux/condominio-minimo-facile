@@ -1,0 +1,24 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import {createHash} from "node:crypto";
+import {adaptNative} from "../adapt-native.mjs";
+import {commercialHTML} from "../commercial-edition.mjs";
+const read=p=>fs.readFileSync(new URL(p,import.meta.url),"utf8");
+test("new commercial purchase controls remain disabled and native source gates precede payment APIs",()=>{
+ const html=commercialHTML(adaptNative(read("../../index.html")));
+ assert.match(html,/id="commercial-purchase" disabled aria-disabled="true"/);
+ assert.doesNotMatch(html,/getElementById\("commercial-purchase"\)\.addEventListener/);
+ const script=html.match(/<script>([\s\S]*?)<\/script>/)[1];
+ new Function(script);
+ assert.ok(html.includes("sha256-"+createHash("sha256").update(script).digest("base64")));
+ const swift=read("../platform/CMFCommercialEntitlements.swift");
+ assert.match(swift,/private static let realPurchasesEnabled = false/);
+ assert.ok(swift.indexOf("guard Self.realPurchasesEnabled")<swift.indexOf("switch try await product.purchase()"));
+ const java=read("../platform/CMFCommercialEntitlements.java");
+ assert.match(java,/private static final boolean REAL_PURCHASES_ENABLED=false/);
+ assert.match(java,/private Session authenticatedSession\(\)\{return null;\}/);
+ assert.ok(java.indexOf("if(!REAL_PURCHASES_ENABLED)")<java.indexOf("client.launchBillingFlow("));
+ assert.match(read("../platform/CMFOfflineEntitlement.java"),/private static final String TRUSTED_RSA_SPKI="";/);
+ assert.match(read("../validator/acknowledged-lookup.mjs"),/const GOOGLE_ACKNOWLEDGEMENT_ENABLED=false/);
+});
