@@ -13,9 +13,9 @@ test("host configuration refuses production, missing dependencies and real token
  assert.throws(()=>createTestValidatorHost({mode:"test-only"}),/incomplete/);
  const dir=mkdtempSync(join(tmpdir(),"cmf-host-"));
  const owner="a".repeat(64),issuer=generateKeyPairSync("rsa",{modulusLength:2048}),key=randomBytes(32);
- let lookups=0,acks=0;
+ let lookups=0,acks=0;const now=1700000000000;
  const host=createTestValidatorHost({mode:"test-only",dataDirectory:dir,vaultKey:key,issuerPrivateKey:issuer.privateKey,
-  verifyBearer:async b=>b==="session"?owner:null,lookup:async()=>{lookups++;throw Error("not called")},acknowledge:async()=>{acks++;}});
+  clock:()=>now,verifyBearer:async b=>b==="session"?owner:null,lookup:async()=>{lookups++;throw Error("not called")},acknowledge:async()=>{acks++;}});
  const post=(path,data,bearer="session")=>host.handle(new Request("https://example.test"+path,{method:"POST",headers:{"content-type":"application/json",authorization:"Bearer "+bearer},body:JSON.stringify(data)}));
  try{
   assert.equal((await post("/challenge",{token:"real-token",publicKey:"x"})).status,400);
@@ -23,7 +23,7 @@ test("host configuration refuses production, missing dependencies and real token
   assert.equal((await post("/challenge",{token:"cmf-test-x",publicKey:"x"},"wrong")).status,401);
   assert.equal((await post("/fixture/begin",{})).status,404);
   assert.equal((await post("/redeem",{token:"cmf-test-x",publicKey:"x",nonce:"x",signature:"x".repeat(17000)})).status,400);
-  for(let i=0;i<36;i++)await post("/challenge",{token:"cmf-test-x",publicKey:"x"});
+  for(let i=0;i<37;i++)await post("/challenge",{token:"cmf-test-x",publicKey:"x"});
   assert.equal((await post("/challenge",{token:"cmf-test-x",publicKey:"x"})).status,429);
   assert.equal(lookups,0);assert.equal(acks,0);
  }finally{await host.close();rmSync(dir,{recursive:true,force:true});}
