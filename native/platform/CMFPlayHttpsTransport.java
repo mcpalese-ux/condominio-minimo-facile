@@ -15,19 +15,33 @@ final class CMFPlayHttpsTransport implements CMFPlayProtocolClient.Transport {
  private final String bearer;
  private final ConnectionFactory factory;
  CMFPlayHttpsTransport(URI origin,String bearer){
-  this(origin,bearer,url->(HttpsURLConnection)url.openConnection());
+  this(origin,bearer,url->(HttpsURLConnection)url.openConnection(),false);
  }
  // Package-private seam for disposable instrumentation trust, never a JS setting.
- CMFPlayHttpsTransport(URI origin,String bearer,ConnectionFactory factory){
+ CMFPlayHttpsTransport(URI origin,String bearer,ConnectionFactory factory){this(origin,bearer,factory,false);}
+ private CMFPlayHttpsTransport(URI origin,String bearer,ConnectionFactory factory,boolean anonymous){
   if(origin==null||!"https".equals(origin.getScheme())||origin.getHost()==null||
      origin.getUserInfo()!=null||origin.getRawQuery()!=null||origin.getRawFragment()!=null||
      !(origin.getRawPath().isEmpty()||"/".equals(origin.getRawPath()))||
-     bearer==null||!bearer.matches("[A-Za-z0-9._~+/-]{1,2048}")||factory==null)
+     (!anonymous&&(bearer==null||!bearer.matches("[A-Za-z0-9._~+/-]{1,2048}")))||(anonymous&&bearer!=null)||factory==null)
    throw new IllegalArgumentException("invalid native session configuration");
   this.origin=origin;this.bearer=bearer;this.factory=factory;
  }
  @Override public JSONObject post(String path,JSONObject request) throws Exception {
   if(!"/challenge".equals(path)&&!"/redeem".equals(path))throw new IllegalArgumentException("unknown endpoint");
+  return send(path,request);
+ }
+ static JSONObject identity(URI origin,String path,String bearer,JSONObject request) throws Exception {
+  return identity(origin,path,bearer,request,url->(HttpsURLConnection)url.openConnection());
+ }
+ // Package-private TLS seam for disposable instrumentation only.
+ static JSONObject identity(URI origin,String path,String bearer,JSONObject request,ConnectionFactory factory) throws Exception {
+  boolean anonymous="/identity/nonce".equals(path)||"/identity/exchange".equals(path);
+  if(!anonymous&&!"/identity/logout".equals(path))throw new IllegalArgumentException("unknown identity endpoint");
+  if((anonymous&&bearer!=null)||(!anonymous&&(bearer==null||!bearer.matches("[A-Za-z0-9_-]{43}"))))throw new IllegalArgumentException("invalid identity authorization");
+  return new CMFPlayHttpsTransport(origin,bearer,factory,anonymous).send(path,request);
+ }
+ private JSONObject send(String path,JSONObject request) throws Exception {
   byte[] bytes=request.toString().getBytes(StandardCharsets.UTF_8);
   if(bytes.length>16384)throw new IOException("request too large");
   HttpsURLConnection c=null;
@@ -35,7 +49,7 @@ final class CMFPlayHttpsTransport implements CMFPlayProtocolClient.Transport {
    c=factory.open(origin.resolve(path).toURL());
    c.setInstanceFollowRedirects(false);c.setConnectTimeout(5000);c.setReadTimeout(10000);
    c.setRequestMethod("POST");c.setDoOutput(true);c.setUseCaches(false);
-   c.setRequestProperty("Authorization","Bearer "+bearer);
+   if(bearer!=null)c.setRequestProperty("Authorization","Bearer "+bearer);
    c.setRequestProperty("Content-Type","application/json; charset=utf-8");
    c.setRequestProperty("Accept","application/json");
    c.setFixedLengthStreamingMode(bytes.length);

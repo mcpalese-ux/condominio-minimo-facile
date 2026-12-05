@@ -4,6 +4,8 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 import com.android.billingclient.api.*;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.CancellationSignal;
+import java.security.GeneralSecurityException;
 import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -14,14 +16,91 @@ public class CMFCommercialEntitlements extends Plugin {
  // Source-level release gate; cannot be enabled by JS, a receipt or a backup.
  private static final boolean REAL_PURCHASES_ENABLED=false;
  private final AtomicBoolean busy=new AtomicBoolean(false);
- // Future authenticated native account integration must supply this session.
- // Deliberately unavailable, not an anonymous or fabricated account.
+ private CMFLicenseSession identity;
+ private CMFOfflineEntitlement cache;
+ private CancellationSignal loginCancellation;
+ private final Handler identityHandler=new Handler(Looper.getMainLooper());
+ @Override public void load(){
+  super.load();
+  if(CMFGoogleCredentialProvider.configured()){
+   identity=CMFGoogleCredentialProvider.createSession();
+   cache=new CMFOfflineEntitlement(getContext());
+  }
+ }
  private static final class Session {
   final String owner;
+  final CMFLicenseSession.Session authenticated;
   final CMFPlayProtocolClient validator;
-  Session(String owner,CMFPlayProtocolClient validator){this.owner=owner;this.validator=validator;}
+  Session(CMFLicenseSession.Session authenticated,CMFPlayProtocolClient validator){this.authenticated=authenticated;this.owner=authenticated.owner;this.validator=validator;}
  }
- private Session authenticatedSession(){return null;}
+ private Session authenticatedSession(){
+  if(!CMFGoogleCredentialProvider.configured()||identity==null||cache==null)return null;
+  CMFLicenseSession.Session current=identity.current();
+  return current==null?null:new Session(current,new CMFPlayProtocolClient(cache,identity.transport(current)));
+ }
+ private boolean current(Session session){return session!=null&&identity!=null&&identity.isCurrent(session.authenticated);}
+ private JSObject identityState(String status){
+  JSObject o=new JSObject();o.put("status",status);o.put("authenticated","authenticated".equals(status));return o;
+ }
+ @PluginMethod public void identityStatus(PluginCall c){
+  c.resolve(identityState(!CMFGoogleCredentialProvider.configured()?"disabled":authenticatedSession()!=null?"authenticated":"required"));
+ }
+ @PluginMethod public void signIn(PluginCall call){
+  if(!CMFGoogleCredentialProvider.configured()||identity==null){call.resolve(identityState("disabled"));return;}
+  identityHandler.post(()->{
+   if(identity.current()!=null){call.resolve(identityState("authenticated"));return;}
+   if(!busy.compareAndSet(false,true)){call.reject("Operazione già in corso.");return;}
+   final long ticket=identity.start();
+   final CancellationSignal cancellation=new CancellationSignal();
+   loginCancellation=cancellation;
+   AtomicBoolean done=new AtomicBoolean(false);
+   final Runnable[] timeout=new Runnable[1];
+   java.util.function.Consumer<String> finish=status->{
+    if(!done.compareAndSet(false,true))return;
+    if(timeout[0]!=null)identityHandler.removeCallbacks(timeout[0]);
+    if(!"authenticated".equals(status))identity.cancel(ticket);
+    cancellation.cancel();loginCancellation=null;busy.set(false);
+    call.resolve(identityState(status));notifyListeners("licenseChanged",new JSObject());
+   };
+   timeout[0]=()->finish.accept("unavailable");
+   identityHandler.postDelayed(timeout[0],125000L);
+   new Thread(()->{
+    try{
+     CMFLicenseSession.Challenge challenge=identity.challenge(ticket);
+     identityHandler.post(()->{
+      if(done.get()||cancellation.isCanceled())return;
+      try{
+       CMFGoogleCredentialProvider.request(getActivity(),challenge.nonce,cancellation,identityHandler::post,token->{
+        if(done.get()||cancellation.isCanceled())return;
+        new Thread(()->{
+         try{
+          CMFLicenseSession.Session verified=identity.complete(challenge,token);
+          identityHandler.post(()->finish.accept(identity.isCurrent(verified)?"authenticated":"required"));
+         }catch(Exception e){identityHandler.post(()->finish.accept("required"));}
+        },"cmf-identity-exchange").start();
+       },()->finish.accept("required"));
+      }catch(Exception e){finish.accept("required");}
+     });
+    }catch(Exception e){identityHandler.post(()->finish.accept("unavailable"));}
+   },"cmf-identity-nonce").start();
+  });
+ }
+ @PluginMethod public void signOut(PluginCall call){
+  identityHandler.post(()->{
+   if(identity==null||!CMFGoogleCredentialProvider.configured()){call.resolve(identityState("disabled"));return;}
+   CMFLicenseSession.Session old=identity.invalidate();
+   if(loginCancellation!=null)loginCancellation.cancel();
+   // Local logout is immediate; remote revocation is best effort, bounded by session TTL.
+   if(old!=null)new Thread(()->{try{identity.revoke(old);}catch(Exception ignored){}},"cmf-identity-logout").start();
+   try{CMFGoogleCredentialProvider.clear(getContext(),identityHandler::post);}catch(Exception ignored){}
+   call.resolve(identityState("required"));notifyListeners("licenseChanged",new JSObject());
+  });
+ }
+ @Override protected void handleOnDestroy(){
+  if(identity!=null)identity.invalidate();
+  if(loginCancellation!=null)loginCancellation.cancel();
+  super.handleOnDestroy();
+ }
  private static String observation(int code){
   return code==BillingClient.BillingResponseCode.SERVICE_DISCONNECTED||code==BillingClient.BillingResponseCode.SERVICE_UNAVAILABLE||code==BillingClient.BillingResponseCode.NETWORK_ERROR?"unavailable":"verification-required";
  }
@@ -50,12 +129,12 @@ public class CMFCommercialEntitlements extends Plugin {
     if(done.compareAndSet(false,true)){
      if(timeout[0]!=null)handler.removeCallbacks(timeout[0]);
      if(ref[0]!=null)ref[0].endConnection();
-     busy.set(false);call.resolve(snapshot(status));
+     busy.set(false);call.resolve(snapshot("purchased".equals(status)&&!current(session)?"verification-required":status));
     }
    };
    java.util.function.BiConsumer<String,String> reconcile=(observation,receipt)->{
     if(done.get())return;
-    if(session==null||session.validator==null){finish.accept("purchased".equals(observation)?"verification-required":observation);return;}
+    if(session==null||session.validator==null||!current(session)){finish.accept("purchased".equals(observation)?"verification-required":observation);return;}
     if(!verifying.compareAndSet(false,true))return;
     new Thread(()->{
      String result;
@@ -116,7 +195,7 @@ public class CMFCommercialEntitlements extends Plugin {
         if(offers==null||offers.size()!=1||offers.get(0).getOfferToken().isEmpty()){finish.accept("unavailable");return;}
         BillingFlowParams.ProductDetailsParams selected=BillingFlowParams.ProductDetailsParams.newBuilder().setProductDetails(item).setOfferToken(offers.get(0).getOfferToken()).build();
         handler.post(()->{
-         if(done.get()||!REAL_PURCHASES_ENABLED||getActivity()==null||getActivity().isFinishing()){finish.accept("unavailable");return;}
+         if(done.get()||!REAL_PURCHASES_ENABLED||!current(session)||getActivity()==null||getActivity().isFinishing()){finish.accept("unavailable");return;}
          BillingResult launched=client.launchBillingFlow(getActivity(),BillingFlowParams.newBuilder()
            .setProductDetailsParamsList(Collections.singletonList(selected)).setObfuscatedAccountId(session.owner).build());
          if(launched.getResponseCode()!=BillingClient.BillingResponseCode.OK)finish.accept("unavailable");

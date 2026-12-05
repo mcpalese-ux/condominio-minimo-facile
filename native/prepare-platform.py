@@ -79,17 +79,32 @@ elif platform=="android":
         main.write_text(main.read_text().replace("CMFLicensePlugin.class","CMFCommercialEntitlements.class"))
         shutil.copyfile(here/"platform/CMFCommercialEntitlements.java",src/"CMFCommercialEntitlements.java")
         shutil.copyfile(here/"platform/CMFOfflineEntitlement.java",src/"CMFOfflineEntitlement.java")
-        for f in ["CMFPlayProtocolClient.java","CMFPlayHttpsTransport.java"]: shutil.copyfile(here/"platform"/f,src/f)
+        for f in ["CMFPlayProtocolClient.java","CMFPlayHttpsTransport.java","CMFLicenseSession.java","CMFGoogleCredentialProvider.java"]: shutil.copyfile(here/"platform"/f,src/f)
     else:
         (src/"CMFCommercialEntitlements.java").unlink(missing_ok=True)
         (src/"CMFOfflineEntitlement.java").unlink(missing_ok=True)
-        for f in ["CMFPlayProtocolClient.java","CMFPlayHttpsTransport.java"]: (src/f).unlink(missing_ok=True)
+        for f in ["CMFPlayProtocolClient.java","CMFPlayHttpsTransport.java","CMFLicenseSession.java","CMFGoogleCredentialProvider.java"]: (src/f).unlink(missing_ok=True)
         shutil.copyfile(here/"platform/CMFLicensePlugin.java",src/"CMFLicensePlugin.java")
     gradle=here/"android/app/build.gradle"
     text=gradle.read_text()
     if "com.android.billingclient:billing:" not in text:
         if "dependencies {" not in text: raise RuntimeError("Gradle dependency anchor missing")
         gradle.write_text(text.replace("dependencies {","dependencies {\n    implementation 'com.android.billingclient:billing:8.0.0'",1))
+    # Credential Manager dependencies are commercial-only and version pinned.
+    # Remove them when regenerating the synthetic test edition in the same checkout.
+    text=gradle.read_text()
+    credential_deps=[
+        "androidx.credentials:credentials:1.6.0",
+        "androidx.credentials:credentials-play-services-auth:1.6.0",
+        "com.google.android.libraries.identity.googleid:googleid:1.2.1"
+    ]
+    for dep in credential_deps:
+        line="    implementation '"+dep+"'\n"
+        text=text.replace(line,"")
+    if commercial:
+        if "dependencies {" not in text: raise RuntimeError("Gradle dependency anchor missing")
+        text=text.replace("dependencies {","dependencies {\n"+"".join("    implementation '"+dep+"'\n" for dep in credential_deps),1)
+    gradle.write_text(text)
     manifest=app/"AndroidManifest.xml"
     ns="http://schemas.android.com/apk/res/android"
     ET.register_namespace("android",ns)

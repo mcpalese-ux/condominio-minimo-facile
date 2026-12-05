@@ -17,7 +17,8 @@ test("new commercial purchase controls remain disabled and native source gates p
  assert.ok(swift.indexOf("guard Self.realPurchasesEnabled")<swift.indexOf("switch try await product.purchase()"));
  const java=read("../platform/CMFCommercialEntitlements.java");
  assert.match(java,/private static final boolean REAL_PURCHASES_ENABLED=false/);
- assert.match(java,/private Session authenticatedSession\(\)\{return null;\}/);
+ assert.match(java,/if\(!CMFGoogleCredentialProvider\.configured\(\)\|\|identity==null\|\|cache==null\)return null;/);
+ assert.match(read("../platform/CMFGoogleCredentialProvider.java"),/private static final boolean REAL_AUTHENTICATION_ENABLED=false;/);
  assert.ok(java.indexOf("if(!REAL_PURCHASES_ENABLED)")<java.indexOf("client.launchBillingFlow("));
  assert.match(read("../platform/CMFOfflineEntitlement.java"),/private static final String TRUSTED_RSA_SPKI="";/);
  assert.match(read("../validator/acknowledged-lookup.mjs"),/const GOOGLE_ACKNOWLEDGEMENT_ENABLED=false/);
