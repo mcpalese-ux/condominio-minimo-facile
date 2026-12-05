@@ -21,4 +21,4 @@ done
 [[ "$ready" == "1" ]]
 adb reverse tcp:18765 tcp:18765
 cd native/android
-./gradlew --no-daemon :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=it.condominiominimofacile.app.CMFNativeIdentityTest
+./gradlew --no-daemon :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class="it.condominiominimofacile.app.CMFNativeIdentityTest#actualNativeIdentitySessionToValidator,it.condominiominimofacile.app.CMFNativeIdentityTest#serverClockOffsetDoesNotExtendNonceLifetime"
