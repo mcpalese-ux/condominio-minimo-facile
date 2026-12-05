@@ -11,7 +11,15 @@ export function createRegistry(path){
  const advance=db.prepare("INSERT INTO issuance VALUES (?,?,1) ON CONFLICT(owner,device) DO UPDATE SET seq=seq+1 RETURNING seq");
  const get=db.prepare("SELECT owner,state FROM claims WHERE token_hash=?");
  const insert=db.prepare("INSERT INTO claims VALUES (?,?,?) ON CONFLICT(token_hash) DO UPDATE SET state=excluded.state");
- return {close:()=>db.close(),record(hash,owner,state,device){
+ return {close:()=>db.close(),revokeKnown(hash,owner){
+  if(!id(hash)||!id(owner))throw Error("invalid receipt scope");
+  db.exec("BEGIN IMMEDIATE");
+  try{
+   const row=get.get(hash);
+   if(row&&row.owner!==owner)throw Error("receipt already bound");
+   insert.run(hash,owner,"revoked");db.exec("COMMIT");
+  }catch(e){db.exec("ROLLBACK");throw e}
+ },record(hash,owner,state,device){
   db.exec("BEGIN IMMEDIATE");
   try{
    const row=get.get(hash);
