@@ -30,8 +30,9 @@ final class CMFPlayHttpsTransport implements CMFPlayProtocolClient.Transport {
   if(!"/challenge".equals(path)&&!"/redeem".equals(path))throw new IllegalArgumentException("unknown endpoint");
   byte[] bytes=request.toString().getBytes(StandardCharsets.UTF_8);
   if(bytes.length>16384)throw new IOException("request too large");
-  HttpsURLConnection c=factory.open(origin.resolve(path).toURL());
+  HttpsURLConnection c=null;
   try{
+   c=factory.open(origin.resolve(path).toURL());
    c.setInstanceFollowRedirects(false);c.setConnectTimeout(5000);c.setReadTimeout(10000);
    c.setRequestMethod("POST");c.setDoOutput(true);c.setUseCaches(false);
    c.setRequestProperty("Authorization","Bearer "+bearer);
@@ -39,7 +40,9 @@ final class CMFPlayHttpsTransport implements CMFPlayProtocolClient.Transport {
    c.setRequestProperty("Accept","application/json");
    c.setFixedLengthStreamingMode(bytes.length);
    try(OutputStream out=c.getOutputStream()){out.write(bytes);}
-   if(c.getResponseCode()!=200)throw new IOException("validator request failed");
+   int code=c.getResponseCode();
+   if(code==502||code==503||code==504)throw new CMFPlayProtocolClient.Unavailable(new IOException("temporary HTTP failure"));
+   if(code!=200)throw new IOException("validator request failed");
    String contentType=c.getContentType();
    if(contentType==null||!contentType.toLowerCase(java.util.Locale.ROOT).startsWith("application/json"))
     throw new IOException("invalid response format");
@@ -48,6 +51,7 @@ final class CMFPlayHttpsTransport implements CMFPlayProtocolClient.Transport {
     while((n=in.read(buffer))!=-1){if(out.size()+n>32768)throw new IOException("response too large");out.write(buffer,0,n);}
     return new JSONObject(new String(out.toByteArray(),StandardCharsets.UTF_8));
    }
-  }finally{c.disconnect();}
+  }catch(ConnectException|SocketTimeoutException|UnknownHostException|NoRouteToHostException e){throw new CMFPlayProtocolClient.Unavailable(e);}
+  finally{if(c!=null)c.disconnect();}
  }
 }

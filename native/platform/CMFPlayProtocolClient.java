@@ -12,6 +12,7 @@ import java.util.Locale;
  */
 final class CMFPlayProtocolClient {
  interface Transport { JSONObject post(String path, JSONObject request) throws Exception; }
+ static final class Unavailable extends java.io.IOException {Unavailable(Throwable cause){super("validator temporarily unavailable",cause);}}
  private final CMFOfflineEntitlement cache;
  private final Transport transport;
  CMFPlayProtocolClient(CMFOfflineEntitlement cache, Transport transport) {
@@ -29,7 +30,8 @@ final class CMFPlayProtocolClient {
  }
  // Owner comes from the authenticated native session, never JS or backup.
  // Caller runs on a worker thread. Failure is not a successful purchase.
- synchronized String refresh(String owner,String token) throws Exception {
+ synchronized String refresh(String owner,String token) throws Exception {return refresh(owner,token,true);}
+ private String refresh(String owner,String token,boolean permitPurchased) throws Exception {
   validate(owner,token);
   String device=cache.deviceId(),tokenHash=hash(token),key=encode(cache.publicDeviceKey());
   JSONObject c=transport.post("/challenge",new JSONObject().put("publicKey",key).put("token",token));
@@ -44,14 +46,37 @@ final class CMFPlayProtocolClient {
   String status=result.getString("status");
   if("pending".equals(status)){
    if(!result.isNull("lease")||!result.isNull("revocation"))throw new GeneralSecurityException("unexpected authorization");
+   cache.suppress(owner);
    return "pending"; // Never grant from this response.
   }
   if(!"purchased".equals(status)&&!"revoked".equals(status))throw new GeneralSecurityException("invalid response status");
   String field="purchased".equals(status)?"lease":"revocation",other="purchased".equals(status)?"revocation":"lease";
   if(!result.isNull(other))throw new GeneralSecurityException("ambiguous response");
-  cache.acceptForPurchase(result.getString(field),owner,tokenHash,status);
-  if("purchased".equals(status)&&!cache.activeFor(owner,tokenHash))throw new GeneralSecurityException("authorization not active");
+  cache.acceptReceipt(result.getString(field),owner,token,tokenHash,status,permitPurchased);
+  if("purchased".equals(status)&&permitPurchased&&!cache.activeFor(owner,tokenHash))throw new GeneralSecurityException("authorization not active");
   return status;
+ }
+ // Reconcile store observations. Missing/pending purchases suppress cached PRO
+ // persistently; a later offline observation cannot resurrect it.
+ synchronized String reconcile(String owner,String observation,String token) throws Exception{
+  if(owner==null||!owner.matches("[a-f0-9]{64}"))throw new GeneralSecurityException("invalid owner");
+  if("pending".equals(observation)){cache.suppress(owner);return "pending";}
+  if("none".equals(observation)){
+   cache.suppress(owner);
+   String previous=cache.cachedReceipt(owner);
+   if(previous==null)return "none";
+   try{String result=refresh(owner,previous,false);return "revoked".equals(result)?"revoked":"verification-required";}
+   catch(Unavailable e){return "none";}
+   catch(Exception e){return "verification-required";}
+  }
+  if("unavailable".equals(observation)){
+   token=cache.cachedReceipt(owner);
+   if(token==null||!cache.mayRenew(owner,hash(token)))return "unavailable";
+  }else if(!"purchased".equals(observation)){cache.suppress(owner);return "verification-required";}
+  validate(owner,token);
+  try{return refresh(owner,token);}
+  catch(Unavailable e){return offlineActive(owner,token)?"purchased":"unavailable";}
+  catch(Exception e){cache.suppress(owner);throw e;}
  }
  // Only for a known authenticated owner and purchase token after a transport failure.
  // The integration layer must never use this to override an explicit pending/revoked/none result.

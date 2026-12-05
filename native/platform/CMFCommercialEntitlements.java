@@ -27,6 +27,7 @@ public class CMFCommercialEntitlements extends Plugin {
   boolean pro="purchased".equals(status);
   o.put("verified",pro);o.put("pro",pro);o.put("status",status);return o;
  }
+ @Override protected void handleOnResume(){super.handleOnResume();notifyListeners("licenseChanged",new JSObject());}
  @PluginMethod public void status(PluginCall c){query(c,false);}
  @PluginMethod public void restore(PluginCall c){query(c,false);}
  @PluginMethod public void purchase(PluginCall c){
@@ -49,28 +50,30 @@ public class CMFCommercialEntitlements extends Plugin {
      busy.set(false);call.resolve(snapshot(status));
     }
    };
+   java.util.function.BiConsumer<String,String> reconcile=(observation,receipt)->{
+    if(done.get())return;
+    if(session==null||session.validator==null){finish.accept("purchased".equals(observation)?"verification-required":observation);return;}
+    if(!verifying.compareAndSet(false,true))return;
+    new Thread(()->{
+     String result;
+     try {result=session.validator.reconcile(session.owner,observation,receipt);}
+     catch(Exception failure){result="verification-required";}
+     final String status=result;
+     handler.post(()->finish.accept(status));
+    },"cmf-license-verification").start();
+   };
    java.util.function.Consumer<List<Purchase>> check=(purchases)->{
     if(done.get())return;
     boolean pending=false;
     Purchase chosen=null;
     for(Purchase p:purchases)if(p.getProducts().contains(PRODUCT)){
      if(p.getPurchaseState()==Purchase.PurchaseState.PURCHASED){
-      if(chosen!=null){finish.accept("verification-required");return;}
+      if(chosen!=null){reconcile.accept("verification-required",null);return;}
       chosen=p;
      }else if(p.getPurchaseState()==Purchase.PurchaseState.PENDING)pending=true;
     }
-    if(chosen==null){finish.accept(pending?"pending":"none");return;}
-    if(session==null||session.validator==null){finish.accept("verification-required");return;}
-    if(!verifying.compareAndSet(false,true))return;
-    final String token=chosen.getPurchaseToken();
-    // Never return token or authenticated owner to JS. Do not trust an unscoped cache.
-    new Thread(()->{
-     String result;
-     try {result=session.validator.refresh(session.owner,token);}
-     catch(Exception failure){result="verification-required";}
-     final String status=result;
-     handler.post(()->finish.accept(status));
-    },"cmf-license-verification").start();
+    if(chosen==null){reconcile.accept(pending?"pending":"none",null);return;}
+    reconcile.accept("purchased",chosen.getPurchaseToken());
    };
    try {
     BillingClient client=BillingClient.newBuilder(getContext()).setListener((r,p)->{
@@ -88,13 +91,13 @@ public class CMFCommercialEntitlements extends Plugin {
     timeout[0]=()->finish.accept("unavailable");
     handler.postDelayed(timeout[0],buy?300000L:30000L);
     client.startConnection(new BillingClientStateListener(){
-     @Override public void onBillingServiceDisconnected(){finish.accept("unavailable");}
+     @Override public void onBillingServiceDisconnected(){reconcile.accept("unavailable",null);}
      @Override public void onBillingSetupFinished(BillingResult result){
       if(done.get())return;
-      if(result.getResponseCode()!=BillingClient.BillingResponseCode.OK){finish.accept("unavailable");return;}
+      if(result.getResponseCode()!=BillingClient.BillingResponseCode.OK){reconcile.accept("unavailable",null);return;}
       client.queryPurchasesAsync(QueryPurchasesParams.newBuilder().setProductType(BillingClient.ProductType.INAPP).build(),(billing,purchases)->{
        if(done.get())return;
-       if(billing.getResponseCode()!=BillingClient.BillingResponseCode.OK){finish.accept("unavailable");return;}
+       if(billing.getResponseCode()!=BillingClient.BillingResponseCode.OK){reconcile.accept("unavailable",null);return;}
        boolean owned=false;for(Purchase p:purchases)if(p.getProducts().contains(PRODUCT))owned=true;
        if(!buy||owned){check.accept(purchases);return;}
        if(!REAL_PURCHASES_ENABLED||session==null){finish.accept("unavailable");return;}

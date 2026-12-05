@@ -14,6 +14,26 @@ public class CMFCommercialEntitlements: CAPPlugin, CAPBridgedPlugin {
  // Deliberate source-level release gate. No JS, preference, receipt or scheme can enable it.
  private static let realPurchasesEnabled = false
  @MainActor private var operationInProgress = false
+ private var updatesTask: Task<Void,Never>?
+ public override func load() {
+  super.load()
+  updatesTask=Task { @MainActor [weak self] in
+   guard #available(iOS 16.0, *) else {return}
+   for await update in Transaction.updates {
+    if Task.isCancelled {return}
+    guard let plugin=self else {return}
+    guard case .verified(let transaction)=update,
+      transaction.productID==plugin.productID,transaction.productType == .nonConsumable,
+      transaction.environment == .production else {continue}
+    plugin.notifyListeners("licenseChanged",data:[:])
+    if Self.realPurchasesEnabled, CMFStoreKitPolicy.production(update) {
+     let current=await plugin.inspect()
+     if current["pro"] as? Bool == true {await transaction.finish()}
+    }
+   }
+  }
+ }
+ deinit {updatesTask?.cancel()}
  private func snapshot(_ pro:Bool,_ status:String)->[String:Any]{
   ["product":productID,"platform":"ios","environment":"production","verified":pro,"status":status,"pro":pro]
  }

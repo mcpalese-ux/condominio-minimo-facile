@@ -78,13 +78,35 @@ final class CMFOfflineEntitlement {
  synchronized void acceptForPurchase(String lease,String owner,String tokenHash,String status) throws Exception{
   JSONObject p=verify(lease,owner);
   if(tokenHash==null||!tokenHash.equals(p.getString("tokenHash"))||!status.equals(p.getString("status")))throw new GeneralSecurityException("response scope mismatch");
-  accept(lease,owner);
+  accept(lease,owner,null,true);
+ }
+ synchronized void acceptReceipt(String lease,String owner,String token,String tokenHash,String status,boolean permitPurchased) throws Exception{
+  JSONObject p=verify(lease,owner);
+  if(token==null||token.isEmpty()||token.length()>4096||!tokenHash.equals(hex(MessageDigest.getInstance("SHA-256").digest(token.getBytes(StandardCharsets.UTF_8))))||!tokenHash.equals(p.getString("tokenHash"))||!status.equals(p.getString("status")))throw new GeneralSecurityException("response scope mismatch");
+  accept(lease,owner,token,permitPurchased);
+ }
+ // Store the receipt only inside the sealed license record, never in JS or backup.
+ synchronized String cachedReceipt(String owner){
+  try{JSONObject r=read();if(r==null||!owner.equals(r.getString("owner")))return null;
+   JSONObject p=verify(r.getString("lease"),owner);String token=r.optString("receipt","");
+   if(token.isEmpty()||token.length()>4096||!p.getString("tokenHash").equals(hex(MessageDigest.getInstance("SHA-256").digest(token.getBytes(StandardCharsets.UTF_8)))))return null;
+   return token;
+  }catch(Exception e){return null;}
+ }
+ synchronized boolean mayRenew(String owner,String tokenHash){
+  try{JSONObject r=read();if(r==null||r.optBoolean("suppressed",false)||!owner.equals(r.getString("owner")))return false;
+   JSONObject p=verify(r.getString("lease"),owner);return "purchased".equals(p.getString("status"))&&tokenHash.equals(p.getString("tokenHash"));
+  }catch(Exception e){return false;}
+ }
+ synchronized void suppress(String owner) throws Exception{
+  JSONObject r=read();if(r!=null&&owner.equals(r.getString("owner"))&&!r.optBoolean("suppressed",false)){r.put("suppressed",true);write(r);}
  }
  synchronized boolean activeFor(String owner,String tokenHash){
   try{JSONObject r=read();return r!=null&&owner.equals(r.getString("owner"))&&tokenHash.equals(r.getString("tokenHash"))&&active();}catch(Exception e){return false;}
  }
  // Only internal authenticated native transport may call this; never exposed as a plugin method.
- synchronized void accept(String lease,String authenticatedOwner) throws Exception{
+ synchronized void accept(String lease,String authenticatedOwner) throws Exception{accept(lease,authenticatedOwner,null,true);}
+ private void accept(String lease,String authenticatedOwner,String token,boolean permitPurchased) throws Exception{
   JSONObject p=verify(lease,authenticatedOwner);long now=System.currentTimeMillis(),elapsed=SystemClock.elapsedRealtime();int boot=boot();
   if(boot<0||p.getLong("iat")>now+SKEW||p.getLong("exp")<=now)throw new GeneralSecurityException("invalid time");
   JSONObject previous=read();
@@ -92,11 +114,13 @@ final class CMFOfflineEntitlement {
    if(p.getLong("seq")<=previous.getLong("seq")||p.getLong("iat")<previous.getLong("iat"))throw new GeneralSecurityException("stale authorization");
    if("revoked".equals(previous.getString("status"))&&previous.getString("tokenHash").equals(p.getString("tokenHash"))&&"purchased".equals(p.getString("status")))throw new GeneralSecurityException("revoked token");
   }
-  write(new JSONObject().put("lease",lease).put("owner",authenticatedOwner).put("seq",p.getLong("seq")).put("iat",p.getLong("iat")).put("status",p.getString("status")).put("tokenHash",p.getString("tokenHash")).put("wall",now).put("elapsed",elapsed).put("boot",boot));
+  JSONObject next=new JSONObject().put("lease",lease).put("owner",authenticatedOwner).put("seq",p.getLong("seq")).put("iat",p.getLong("iat")).put("status",p.getString("status")).put("tokenHash",p.getString("tokenHash")).put("wall",now).put("elapsed",elapsed).put("boot",boot).put("suppressed",!permitPurchased);
+  if(token!=null)next.put("receipt",token);
+  write(next);
  }
  synchronized boolean active(){
   try{
-   JSONObject r=read();if(r==null||boot()<0||boot()!=r.getInt("boot"))return false;
+   JSONObject r=read();if(r==null||r.optBoolean("suppressed",false)||boot()<0||boot()!=r.getInt("boot"))return false;
    JSONObject p=verify(r.getString("lease"),r.getString("owner"));
    long elapsed=SystemClock.elapsedRealtime()-r.getLong("elapsed");
    long wall=System.currentTimeMillis(),expected=r.getLong("wall")+elapsed;

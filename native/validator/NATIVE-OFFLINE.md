@@ -7,3 +7,5 @@ CMFOfflineEntitlement is included in commercial builds only. Its pinned RSA publ
 - Clock check uses elapsedRealtime and wall clock; rejects backward changes beyond 2 minutes and requires online revalidation after reboot. Same-boot process restart supported. Seven-day maximum validity.
 - Limitations: sealed preferences alone cannot prevent replay of a previously valid encrypted blob by a privileged attacker; durable server monotonic sequence/revocation state, secure clock/boot policy and authenticated native transport are required. No claim of rooted-device resistance or actual native test success.
 - Future activation requires a trusted production key, proof-of-possession registration, authenticated account, TLS transport, signed refresh/revocation, native instrumented tests and store credentials. Do not activate without approval.
+
+5 dicembre: aggiunta conservazione cifrata del receipt, soppressione persistente dopo none/pending e rinnovo con validatore di test; anchor, sessione e gate commerciali rimangono disabilitati. Collaudo nuovo da acquisire.
