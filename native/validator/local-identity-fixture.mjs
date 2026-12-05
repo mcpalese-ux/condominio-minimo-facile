@@ -17,13 +17,19 @@ export function createSyntheticIdentityClient(jwk){
   return {getPayload:()=>payload};
  }};
 }
-export function createFixtureStore({token,subject}){
- if(typeof token!=="string"||! /^cmf-test-[A-Za-z0-9_-]{1,128}$/.test(token)||typeof subject!=="string"||!subject.startsWith("cmf-test-"))throw Error("synthetic store configuration required");
- const owner=ownerFromGoogleSubject(subject);
- let acknowledged=0;
+export function createFixtureStore({token,subject,accounts}){
+ const rows=accounts===undefined?[{token,subject}]:accounts;
+ if(!Array.isArray(rows)||rows.length<1||rows.length>8)throw Error("synthetic store configuration required");
+ const receipts=new Map(),owners=new Set();
+ for(const row of rows){
+  if(typeof row?.token!=="string"||! /^cmf-test-[A-Za-z0-9_-]{1,128}$/.test(row.token)||typeof row.subject!=="string"||!row.subject.startsWith("cmf-test-"))throw Error("synthetic store configuration required");
+  const owner=ownerFromGoogleSubject(row.subject);
+  if(receipts.has(row.token)||owners.has(owner))throw Error("duplicate synthetic scope");
+  owners.add(owner);receipts.set(row.token,{owner,acknowledged:0});
+ }
  const lookup=async value=>{
-  if(value!==token)throw Error("unknown synthetic receipt");
-  return {obfuscatedExternalAccountId:owner,productId:PRODUCT,purchaseToken:token,purchaseState:0,consumptionState:0,quantity:1,acknowledgementState:acknowledged};
+  const receipt=receipts.get(value);if(!receipt)throw Error("unknown synthetic receipt");
+  return {obfuscatedExternalAccountId:receipt.owner,productId:PRODUCT,purchaseToken:value,purchaseState:0,consumptionState:0,quantity:1,acknowledgementState:receipt.acknowledged};
  };
- return {lookup,acknowledge:async value=>{await lookup(value);acknowledged=1;}};
+ return {lookup,acknowledge:async value=>{await lookup(value);receipts.get(value).acknowledged=1;}};
 }

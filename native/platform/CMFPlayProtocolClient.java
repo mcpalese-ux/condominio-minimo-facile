@@ -15,9 +15,19 @@ final class CMFPlayProtocolClient {
  static final class Unavailable extends java.io.IOException {Unavailable(Throwable cause){super("validator temporarily unavailable",cause);}}
  private final CMFOfflineEntitlement cache;
  private final Transport transport;
- CMFPlayProtocolClient(CMFOfflineEntitlement cache, Transport transport) {
+ private final CMFOfflineEntitlement.IdentityBinding binding;
+ // Existing internal test/protocol callers may use the unbound constructor.
+ // The commercial plugin always uses the binding-scoped constructor.
+ CMFPlayProtocolClient(CMFOfflineEntitlement cache, Transport transport) {this(cache,transport,null);}
+ CMFPlayProtocolClient(CMFOfflineEntitlement cache, Transport transport,CMFOfflineEntitlement.IdentityBinding binding) {
   if(cache==null||transport==null)throw new IllegalArgumentException("missing dependency");
-  this.cache=cache;this.transport=transport;
+  this.cache=cache;this.transport=transport;this.binding=binding;
+ }
+ private void requireBinding(String owner) throws GeneralSecurityException{
+  if(binding!=null&&(!binding.owner.equals(owner)||!cache.bindingCurrent(binding)))throw new GeneralSecurityException("license account changed");
+ }
+ private void suppressBound(String owner) throws Exception{
+  synchronized(cache){requireBinding(owner);cache.suppress(owner);}
  }
  private static String hash(String value) throws Exception {
   byte[] bytes=MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8));
@@ -32,7 +42,7 @@ final class CMFPlayProtocolClient {
  // Caller runs on a worker thread. Failure is not a successful purchase.
  synchronized String refresh(String owner,String token) throws Exception {return refresh(owner,token,true);}
  private String refresh(String owner,String token,boolean permitPurchased) throws Exception {
-  validate(owner,token);
+  validate(owner,token);requireBinding(owner);
   String device=cache.deviceId(),tokenHash=hash(token),key=encode(cache.publicDeviceKey());
   JSONObject c=transport.post("/challenge",new JSONObject().put("publicKey",key).put("token",token));
   String nonce=c.getString("nonce");
@@ -40,29 +50,34 @@ final class CMFPlayProtocolClient {
   if(!nonce.matches("[A-Za-z0-9_-]{43}")||!owner.equals(c.getString("owner"))||
      !device.equals(c.getString("device"))||!tokenHash.equals(c.getString("tokenHash"))||
      expiry<=now||expiry>now+240000L)throw new GeneralSecurityException("invalid challenge scope");
+  requireBinding(owner);
   byte[] challenge=("cmf-play-v1\n"+nonce+"\n"+owner+"\n"+device+"\n"+tokenHash).getBytes(StandardCharsets.UTF_8);
   String proof=encode(cache.proveDevice(challenge));
   JSONObject result=transport.post("/redeem",new JSONObject().put("nonce",nonce).put("publicKey",key).put("token",token).put("signature",proof));
   String status=result.getString("status");
   if("pending".equals(status)){
    if(!result.isNull("lease")||!result.isNull("revocation"))throw new GeneralSecurityException("unexpected authorization");
-   cache.suppress(owner);
+   suppressBound(owner);
    return "pending"; // Never grant from this response.
   }
   if(!"purchased".equals(status)&&!"revoked".equals(status))throw new GeneralSecurityException("invalid response status");
   String field="purchased".equals(status)?"lease":"revocation",other="purchased".equals(status)?"revocation":"lease";
   if(!result.isNull(other))throw new GeneralSecurityException("ambiguous response");
-  cache.acceptReceipt(result.getString(field),owner,token,tokenHash,status,permitPurchased);
-  if("purchased".equals(status)&&permitPurchased&&!cache.activeFor(owner,tokenHash))throw new GeneralSecurityException("authorization not active");
+  synchronized(cache){
+   requireBinding(owner);
+   cache.acceptReceipt(result.getString(field),owner,token,tokenHash,status,permitPurchased);
+   if("purchased".equals(status)&&permitPurchased&&!cache.activeFor(owner,tokenHash))throw new GeneralSecurityException("authorization not active");
+  }
   return status;
  }
  // Reconcile store observations. Missing/pending purchases suppress cached PRO
  // persistently; a later offline observation cannot resurrect it.
  synchronized String reconcile(String owner,String observation,String token) throws Exception{
   if(owner==null||!owner.matches("[a-f0-9]{64}"))throw new GeneralSecurityException("invalid owner");
-  if("pending".equals(observation)){cache.suppress(owner);return "pending";}
+  requireBinding(owner);
+  if("pending".equals(observation)){suppressBound(owner);return "pending";}
   if("none".equals(observation)){
-   cache.suppress(owner);
+   suppressBound(owner);
    String previous=cache.cachedReceipt(owner);
    if(previous==null)return "none";
    try{String result=refresh(owner,previous,false);return "revoked".equals(result)?"revoked":"verification-required";}
@@ -72,15 +87,15 @@ final class CMFPlayProtocolClient {
   if("unavailable".equals(observation)){
    token=cache.cachedReceipt(owner);
    if(token==null||!cache.mayRenew(owner,hash(token)))return "unavailable";
-  }else if(!"purchased".equals(observation)){cache.suppress(owner);return "verification-required";}
+  }else if(!"purchased".equals(observation)){suppressBound(owner);return "verification-required";}
   validate(owner,token);
   try{return refresh(owner,token);}
   catch(Unavailable e){return offlineActive(owner,token)?"purchased":"unavailable";}
-  catch(Exception e){cache.suppress(owner);throw e;}
+  catch(Exception e){suppressBound(owner);throw e;}
  }
  // Only for a known authenticated owner and purchase token after a transport failure.
  // The integration layer must never use this to override an explicit pending/revoked/none result.
  synchronized boolean offlineActive(String owner,String token){
-  try{validate(owner,token);return cache.activeFor(owner,hash(token));}catch(Exception e){return false;}
+  try{validate(owner,token);synchronized(cache){requireBinding(owner);return cache.activeFor(owner,hash(token));}}catch(Exception e){return false;}
  }
 }

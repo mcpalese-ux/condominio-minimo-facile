@@ -54,16 +54,61 @@ final class CMFOfflineEntitlement {
  private int boot(){return Settings.Global.getInt(context.getContentResolver(),Settings.Global.BOOT_COUNT,-1);}
  private static byte[] decode(String value){return Base64.decode(value,Base64.URL_SAFE|Base64.NO_WRAP|Base64.NO_PADDING);}
  private static String encode(byte[] value){return Base64.encodeToString(value,Base64.URL_SAFE|Base64.NO_WRAP|Base64.NO_PADDING);}
- private JSONObject read() throws Exception {
-  String raw=prefs.getString("sealed",null);if(raw==null)return null;
+ private JSONObject read() throws Exception {return unseal(prefs.getString("sealed",null));}
+ private JSONObject unseal(String raw) throws Exception {
+  if(raw==null)return null;
   String[] p=raw.split("\\.",-1);if(p.length!=2)throw new GeneralSecurityException("cache format");
   Cipher c=Cipher.getInstance("AES/GCM/NoPadding");c.init(Cipher.DECRYPT_MODE,cacheKey(false),new GCMParameterSpec(128,decode(p[0])));c.updateAAD(PACKAGE.getBytes(StandardCharsets.UTF_8));
   return new JSONObject(new String(c.doFinal(decode(p[1])),StandardCharsets.UTF_8));
  }
- private void write(JSONObject data) throws Exception{
+ private String seal(JSONObject data) throws Exception{
   Cipher c=Cipher.getInstance("AES/GCM/NoPadding");c.init(Cipher.ENCRYPT_MODE,cacheKey(true));c.updateAAD(PACKAGE.getBytes(StandardCharsets.UTF_8));
-  String sealed=encode(c.getIV())+"."+encode(c.doFinal(data.toString().getBytes(StandardCharsets.UTF_8)));
-  if(!prefs.edit().putString("sealed",sealed).commit())throw new GeneralSecurityException("cache write failed");
+  return encode(c.getIV())+"."+encode(c.doFinal(data.toString().getBytes(StandardCharsets.UTF_8)));
+ }
+ private void write(JSONObject data) throws Exception{
+  if(!prefs.edit().putString("sealed",seal(data)).commit())throw new GeneralSecurityException("cache write failed");
+ }
+ private String ownerSlot(String owner) throws GeneralSecurityException{
+  if(owner==null||!owner.matches("[a-f0-9]{64}"))throw new GeneralSecurityException("invalid owner");
+  return "sealed-owner-v2-"+owner;
+ }
+ // Check the authenticated ciphertext AND the signed record before moving a
+ // license between the current slot and its per-owner archive. Never import
+ // a record from another owner even if the file is copied to the wrong slot.
+ private JSONObject checkedRecord(JSONObject r,String owner) throws Exception{
+  if(r==null)return null;
+  if(!owner.equals(r.getString("owner")))throw new GeneralSecurityException("archive scope mismatch");
+  JSONObject p=verify(r.getString("lease"),owner);
+  if(p.getLong("seq")!=r.getLong("seq")||p.getLong("iat")!=r.getLong("iat")||
+     !p.getString("status").equals(r.getString("status"))||!p.getString("tokenHash").equals(r.getString("tokenHash")))throw new GeneralSecurityException("archive record mismatch");
+  return r;
+ }
+ // A single atomic preference transaction swaps only native license records.
+ // Legacy single-slot installations migrate lazily, without touching accounting.
+ // A restored record is always suppressed until a fresh authoritative purchase
+ // verification; its last sequence/revocation is retained for replay checks.
+ private void selectOwner(String owner,IdentityBinding old) throws Exception{
+  String target=ownerSlot(owner);
+  JSONObject previous=read();
+  if(previous!=null&&owner.equals(previous.getString("owner"))){
+   checkedRecord(previous,owner);
+   if(prefs.contains(target))throw new GeneralSecurityException("ambiguous owner archive");
+   if(old==null||!owner.equals(old.owner))suppress(owner);
+   return;
+  }
+  JSONObject restored=checkedRecord(unseal(prefs.getString(target,null)),owner);
+  SharedPreferences.Editor edit=prefs.edit();
+  if(previous!=null){
+   String from=previous.getString("owner"),slot=ownerSlot(from);
+   checkedRecord(previous,from);
+   if(prefs.contains(slot))throw new GeneralSecurityException("ambiguous previous archive");
+   previous.put("suppressed",true);
+   edit.putString(slot,seal(previous));
+  }
+  if(restored==null)edit.remove("sealed");
+  else {restored.put("suppressed",true);edit.putString("sealed",seal(restored));}
+  edit.remove(target);
+  if(!edit.commit())throw new GeneralSecurityException("owner selection failed");
  }
  // A separate device-bound identity marker is only a scope selector, never an
  // entitlement or an online credential. It contains no Google token or bearer.
@@ -95,9 +140,9 @@ final class CMFOfflineEntitlement {
   if(owner==null||!owner.matches("[a-f0-9]{64}"))throw new GeneralSecurityException("invalid owner");
   IdentityBinding old=boundIdentity();
   identityBlocked=true;
-  JSONObject previous=read();
-  if(previous!=null&&(old==null||!owner.equals(old.owner)))suppress(previous.getString("owner"));
+  // Invalidate the previous marker before changing the selected license slot.
   KeyStore keys=keyStore();if(keys.containsAlias(IDENTITY_KEY))keys.deleteEntry(IDENTITY_KEY);
+  selectOwner(owner,old);
   String marker=java.util.UUID.randomUUID().toString();
   JSONObject data=new JSONObject().put("v",1).put("owner",owner).put("device",deviceId()).put("marker",marker);
   Cipher c=Cipher.getInstance("AES/GCM/NoPadding");
@@ -179,6 +224,7 @@ final class CMFOfflineEntitlement {
   if(boot<0||p.getLong("iat")>now+SKEW||p.getLong("exp")<=now)throw new GeneralSecurityException("invalid time");
   JSONObject previous=read();
   if(previous!=null){
+   if(!authenticatedOwner.equals(previous.getString("owner")))throw new GeneralSecurityException("select authenticated owner before changing license");
    if(p.getLong("seq")<=previous.getLong("seq")||p.getLong("iat")<previous.getLong("iat"))throw new GeneralSecurityException("stale authorization");
    if("revoked".equals(previous.getString("status"))&&previous.getString("tokenHash").equals(p.getString("tokenHash"))&&"purchased".equals(p.getString("status")))throw new GeneralSecurityException("revoked token");
   }

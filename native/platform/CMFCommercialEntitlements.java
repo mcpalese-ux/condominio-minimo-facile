@@ -37,7 +37,7 @@ public class CMFCommercialEntitlements extends Plugin {
   if(!CMFGoogleCredentialProvider.configured()||identity==null||cache==null)return null;
   CMFLicenseSession.Session current=identity.current();
   CMFOfflineEntitlement.IdentityBinding binding=cache.boundIdentity();
-  return current==null||binding==null||!current.owner.equals(binding.owner)?null:new Session(current,new CMFPlayProtocolClient(cache,identity.transport(current)));
+  return current==null||binding==null||!current.owner.equals(binding.owner)?null:new Session(current,new CMFPlayProtocolClient(cache,identity.transport(current),binding));
  }
  private boolean current(Session session){return session!=null&&identity!=null&&identity.isCurrent(session.authenticated);}
  private JSObject identityState(String status){
