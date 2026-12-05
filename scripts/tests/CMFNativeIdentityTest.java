@@ -54,9 +54,33 @@ public class CMFNativeIdentityTest {
   assertTrue(identity.isCurrent(session));assertEquals(fixture.getString("owner"),session.owner);
   CMFOfflineEntitlement cache=new CMFOfflineEntitlement(app);
   CMFOfflineEntitlement.TRUSTED_RSA_SPKI=fixture.getString("issuer");
+  CMFOfflineEntitlement.IdentityBinding binding=cache.bindIdentity(session.owner);
   CMFPlayProtocolClient validator=new CMFPlayProtocolClient(cache,identity.transport(session));
   assertEquals("purchased",validator.reconcile(session.owner,"purchased",fixture.getString("token")));
   assertTrue(validator.offlineActive(session.owner,fixture.getString("token")));
+  // Reopen the native cache and identity with no persisted bearer.
+  CMFOfflineEntitlement reopened=new CMFOfflineEntitlement(app);
+  CMFOfflineEntitlement.IdentityBinding reopenedBinding=reopened.boundIdentity();
+  assertNotNull(reopenedBinding);assertEquals(session.owner,reopenedBinding.owner);
+  assertTrue(reopened.boundActive(reopenedBinding));
+  assertEquals("purchased",reopened.observeBound(reopenedBinding,"unavailable",null));
+  assertEquals("purchased",reopened.observeBound(reopenedBinding,"purchased",fixture.getString("token")));
+  android.content.SharedPreferences prefs=app.getSharedPreferences("cmf-commercial-entitlement-v1",Context.MODE_PRIVATE);
+  String sealed=prefs.getString("identity","");
+  assertFalse(sealed.contains(session.owner));assertFalse(sealed.contains(session.bearer));assertFalse(prefs.getAll().toString().contains(session.bearer));
+  // Altered marker does not grant PRO.
+  assertTrue(prefs.edit().putString("identity","invalid").commit());assertNull(reopened.boundIdentity());assertFalse(reopened.boundActive(reopenedBinding));
+  assertTrue(prefs.edit().putString("identity",sealed).commit());assertTrue(reopened.boundActive(reopenedBinding));
+  // Pending/none are authoritative and do not resurrect offline.
+  assertEquals("pending",reopened.observeBound(reopenedBinding,"pending",null));
+  assertEquals("unavailable",reopened.observeBound(reopenedBinding,"unavailable",null));
+  assertEquals("purchased",validator.reconcile(session.owner,"purchased",fixture.getString("token")));
+  // Logout deletes the independent identity key. Replaying a previous ciphertext
+  // is rejected even though the underlying signed lease remains in storage.
+  reopened.forgetIdentity();assertNull(new CMFOfflineEntitlement(app).boundIdentity());
+  assertTrue(prefs.edit().putString("identity",sealed).commit());
+  assertNull(new CMFOfflineEntitlement(app).boundIdentity());
+  assertFalse(cache.boundActive(binding));
   CMFLicenseSession.Session old=identity.invalidate();identity.revoke(old);assertNull(identity.current());
   try{identity.transport(session).post("/challenge",new JSONObject());fail("logged out session accepted");}catch(GeneralSecurityException expected){}
   try{exchange.post("/challenge",old.bearer,new JSONObject());fail("remote logout not effective");}catch(IOException expected){}
@@ -64,15 +88,41 @@ public class CMFNativeIdentityTest {
   CMFLicenseSession.Challenge next=identity.challenge(identity.start());
   CMFLicenseSession.Session restored=identity.complete(next,jwt(fixture,next.nonce));
   assertEquals(session.owner,restored.owner);assertNotEquals(session.bearer,restored.bearer);
+  CMFOfflineEntitlement.IdentityBinding newBinding=cache.bindIdentity(restored.owner);assertFalse(cache.boundActive(newBinding));
   assertEquals("purchased",new CMFPlayProtocolClient(cache,identity.transport(restored)).reconcile(restored.owner,"purchased",fixture.getString("token")));
+  assertTrue(cache.boundActive(newBinding));assertFalse(cache.bindingCurrent(binding));
+  CMFOfflineEntitlement.IdentityBinding other=cache.bindIdentity(new String(new char[64]).replace('\0','b'));
+  assertFalse(cache.boundActive(other));assertFalse(cache.bindingCurrent(newBinding));
+  cache.forgetIdentity();
+ }
+ @Test public void serverClockOffsetDoesNotExtendNonceLifetime() throws Exception{
+  final long[] time={1700000000000L,1000L};
+  CMFLicenseSession.Clock clock=new CMFLicenseSession.Clock(){public long wall(){return time[0];}public long elapsed(){return time[1];}};
+  String nonce=new String(new char[43]).replace('\0','n'),owner=new String(new char[64]).replace('\0','a'),bearer=new String(new char[43]).replace('\0','b');
+  CMFLicenseSession identity=new CMFLicenseSession((path,b,body)->{
+   long server=time[0]+15000L;
+   if(path.equals("/identity/nonce")){time[1]+=500;return new JSONObject().put("nonce",nonce).put("serverTime",server).put("expires",server+120000L);}
+   if(path.equals("/identity/exchange")){time[1]+=100;return new JSONObject().put("owner",owner).put("bearer",bearer).put("serverTime",server).put("expires",server+300000L);}
+   throw new AssertionError("unexpected network");
+  },clock);
+  CMFLicenseSession.Challenge c=identity.challenge(identity.start());
+  assertEquals(121000L,c.deadline);
+  time[1]+=119500L;
+  try{identity.complete(c,"a.b.c");fail("expired nonce accepted");}catch(GeneralSecurityException expected){}
+  CMFLicenseSession.Challenge valid=identity.challenge(identity.start());
+  CMFLicenseSession.Session accepted=identity.complete(valid,"a.b.c");
+  assertEquals(time[1]+299900L,accepted.deadline);
+  time[1]+=299900L;assertNull(identity.current());
+  CMFLicenseSession bad=new CMFLicenseSession((p,b,d)->new JSONObject().put("nonce",nonce).put("serverTime",time[0]).put("expires",time[0]+120001L),clock);
+  try{bad.challenge(bad.start());fail("oversized TTL accepted");}catch(GeneralSecurityException expected){}
  }
  @Test public void sessionExpiryUsesMonotonicClockAndStaleResultsCannotAuthorize() throws Exception{
   final long[] time={1700000000000L,1000L};
   CMFLicenseSession.Clock clock=new CMFLicenseSession.Clock(){public long wall(){return time[0];}public long elapsed(){return time[1];}};
   String nonce=new String(new char[43]).replace('\0','n'),owner=new String(new char[64]).replace('\0','a'),bearer=new String(new char[43]).replace('\0','b');
   CMFLicenseSession identity=new CMFLicenseSession((path,b,body)->{
-   if(path.equals("/identity/nonce"))return new JSONObject().put("nonce",nonce).put("expires",time[0]+120000);
-   if(path.equals("/identity/exchange"))return new JSONObject().put("owner",owner).put("bearer",bearer).put("expires",time[0]+300000);
+   if(path.equals("/identity/nonce"))return new JSONObject().put("nonce",nonce).put("expires",time[0]+120000).put("serverTime",time[0]);
+   if(path.equals("/identity/exchange"))return new JSONObject().put("owner",owner).put("bearer",bearer).put("expires",time[0]+300000).put("serverTime",time[0]);
    throw new AssertionError("unexpected network");
   },clock);
   CMFLicenseSession.Challenge c=identity.challenge(identity.start());

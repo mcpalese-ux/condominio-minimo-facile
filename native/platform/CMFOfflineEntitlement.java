@@ -16,7 +16,9 @@ import javax.crypto.spec.GCMParameterSpec;
 /** Commercial-only storage. No test keys, endpoint or trust anchor shipped. */
 final class CMFOfflineEntitlement {
  private static final String PRODUCT="cmf_pro_lifetime", PACKAGE="it.condominiominimofacile.app";
- private static final String ID_KEY="cmf-commercial-device-v1", CACHE_KEY="cmf-commercial-cache-v1";
+ private static final String ID_KEY="cmf-commercial-device-v1", CACHE_KEY="cmf-commercial-cache-v1", IDENTITY_KEY="cmf-commercial-identity-v1";
+ private static final String IDENTITY_AAD=PACKAGE+"\ncmf-license-identity-v1";
+ private boolean identityBlocked=false;
  private static final long MAX_AGE=604800000L, SKEW=120000L;
  // Set only from a reviewed release configuration; never accept keys from JavaScript or receipts.
  private static final String TRUSTED_RSA_SPKI="";
@@ -39,14 +41,15 @@ final class CMFOfflineEntitlement {
   if(challenge==null||challenge.length<32||challenge.length>256)throw new GeneralSecurityException("invalid challenge");
   Signature s=Signature.getInstance("SHA256withECDSA");s.initSign(deviceKey().getPrivate());s.update(challenge);return s.sign();
  }
- private SecretKey cacheKey(boolean create) throws Exception{
+ private SecretKey cacheKey(boolean create) throws Exception{return sealedKey(CACHE_KEY,create);}
+ private SecretKey sealedKey(String alias,boolean create) throws Exception{
   KeyStore k=keyStore();
-  if(!k.containsAlias(CACHE_KEY)){
+  if(!k.containsAlias(alias)){
    if(!create)throw new GeneralSecurityException("cache key missing");
    KeyGenerator g=KeyGenerator.getInstance("AES","AndroidKeyStore");
-   g.init(new KeyGenParameterSpec.Builder(CACHE_KEY,KeyProperties.PURPOSE_ENCRYPT|KeyProperties.PURPOSE_DECRYPT).setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).setKeySize(256).build());g.generateKey();k=keyStore();
+   g.init(new KeyGenParameterSpec.Builder(alias,KeyProperties.PURPOSE_ENCRYPT|KeyProperties.PURPOSE_DECRYPT).setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).setKeySize(256).build());g.generateKey();k=keyStore();
   }
-  return (SecretKey)k.getKey(CACHE_KEY,null);
+  return (SecretKey)k.getKey(alias,null);
  }
  private int boot(){return Settings.Global.getInt(context.getContentResolver(),Settings.Global.BOOT_COUNT,-1);}
  private static byte[] decode(String value){return Base64.decode(value,Base64.URL_SAFE|Base64.NO_WRAP|Base64.NO_PADDING);}
@@ -61,6 +64,71 @@ final class CMFOfflineEntitlement {
   Cipher c=Cipher.getInstance("AES/GCM/NoPadding");c.init(Cipher.ENCRYPT_MODE,cacheKey(true));c.updateAAD(PACKAGE.getBytes(StandardCharsets.UTF_8));
   String sealed=encode(c.getIV())+"."+encode(c.doFinal(data.toString().getBytes(StandardCharsets.UTF_8)));
   if(!prefs.edit().putString("sealed",sealed).commit())throw new GeneralSecurityException("cache write failed");
+ }
+ // A separate device-bound identity marker is only a scope selector, never an
+ // entitlement or an online credential. It contains no Google token or bearer.
+ static final class IdentityBinding {
+  final String owner,marker;
+  private IdentityBinding(String owner,String marker){this.owner=owner;this.marker=marker;}
+ }
+ private IdentityBinding readBinding() throws Exception{
+  if(identityBlocked)return null;
+  String raw=prefs.getString("identity",null);if(raw==null)return null;
+  String[] parts=raw.split("\\.",-1);if(parts.length!=2||raw.length()>2048)throw new GeneralSecurityException("identity format");
+  Cipher c=Cipher.getInstance("AES/GCM/NoPadding");
+  c.init(Cipher.DECRYPT_MODE,sealedKey(IDENTITY_KEY,false),new GCMParameterSpec(128,decode(parts[0])));
+  c.updateAAD(IDENTITY_AAD.getBytes(StandardCharsets.UTF_8));
+  JSONObject p=new JSONObject(new String(c.doFinal(decode(parts[1])),StandardCharsets.UTF_8));
+  String owner=p.getString("owner"),marker=p.getString("marker");
+  if(p.getInt("v")!=1||!owner.matches("[a-f0-9]{64}")||!marker.matches("[a-f0-9-]{36}")||!deviceId().equals(p.getString("device")))throw new GeneralSecurityException("identity scope");
+  return new IdentityBinding(owner,marker);
+ }
+ synchronized IdentityBinding boundIdentity(){try{return readBinding();}catch(Exception e){return null;}}
+ synchronized boolean bindingCurrent(IdentityBinding candidate){
+  IdentityBinding current=boundIdentity();
+  return candidate!=null&&current!=null&&candidate.owner.equals(current.owner)&&candidate.marker.equals(current.marker);
+ }
+ // Called only after the native server session was successfully verified.
+ // Rotate the identity key so a copied old marker cannot be reused after logout
+ // or explicit reauthentication. Preserve the accounting and signed lease records.
+ synchronized IdentityBinding bindIdentity(String owner) throws Exception{
+  if(owner==null||!owner.matches("[a-f0-9]{64}"))throw new GeneralSecurityException("invalid owner");
+  IdentityBinding old=boundIdentity();
+  identityBlocked=true;
+  JSONObject previous=read();
+  if(previous!=null&&(old==null||!owner.equals(old.owner)))suppress(previous.getString("owner"));
+  KeyStore keys=keyStore();if(keys.containsAlias(IDENTITY_KEY))keys.deleteEntry(IDENTITY_KEY);
+  String marker=java.util.UUID.randomUUID().toString();
+  JSONObject data=new JSONObject().put("v",1).put("owner",owner).put("device",deviceId()).put("marker",marker);
+  Cipher c=Cipher.getInstance("AES/GCM/NoPadding");
+  c.init(Cipher.ENCRYPT_MODE,sealedKey(IDENTITY_KEY,true));c.updateAAD(IDENTITY_AAD.getBytes(StandardCharsets.UTF_8));
+  String sealed=encode(c.getIV())+"."+encode(c.doFinal(data.toString().getBytes(StandardCharsets.UTF_8)));
+  if(!prefs.edit().putString("identity",sealed).commit())throw new GeneralSecurityException("identity write failed");
+  identityBlocked=false;
+  return new IdentityBinding(owner,marker);
+ }
+ synchronized void forgetIdentity() throws Exception{
+  IdentityBinding old=boundIdentity();identityBlocked=true;
+  // Deleting this independent key also invalidates any stale encrypted marker.
+  KeyStore keys=keyStore();if(keys.containsAlias(IDENTITY_KEY))keys.deleteEntry(IDENTITY_KEY);
+  if(!prefs.edit().remove("identity").commit())throw new GeneralSecurityException("identity clear failed");
+  if(old!=null)suppress(old.owner);
+ }
+ synchronized boolean boundActive(IdentityBinding binding){
+  if(!bindingCurrent(binding))return false;
+  String token=cachedReceipt(binding.owner);
+  try{return token!=null&&activeFor(binding.owner,hex(MessageDigest.getInstance("SHA-256").digest(token.getBytes(StandardCharsets.UTF_8))));}
+  catch(Exception e){return false;}
+ }
+ // Without a fresh bearer only the already verified, signed receipt can be
+ // used, under the same selected identity, boot and seven-day lease policy.
+ // An explicit negative store observation cannot be replaced by cached PRO.
+ synchronized String observeBound(IdentityBinding binding,String observation,String token) throws Exception{
+  if(!bindingCurrent(binding))return "purchased".equals(observation)?"verification-required":observation;
+  if("unavailable".equals(observation))return boundActive(binding)?"purchased":"unavailable";
+  if("purchased".equals(observation)&&token!=null&&token.equals(cachedReceipt(binding.owner))&&boundActive(binding))return "purchased";
+  suppress(binding.owner);
+  return "pending".equals(observation)||"none".equals(observation)?observation:"verification-required";
  }
  private JSONObject verify(String lease,String owner) throws Exception{
   if(TRUSTED_RSA_SPKI.isEmpty()||lease==null||lease.length()>8192||owner==null||!owner.matches("[a-f0-9]{64}"))throw new GeneralSecurityException("not configured");

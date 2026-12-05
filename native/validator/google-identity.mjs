@@ -37,7 +37,7 @@ export function createLicenseSessions({verifyIdentity,clock=Date.now,limit=256})
   nonce(){
    const now=clock();prune(nonces,now);
    if(nonces.size>=limit)throw Error("nonce capacity");
-   const value=random();nonces.set(digest(value),{expires:now+120000});return {nonce:value,expires:now+120000};
+   const value=random();nonces.set(digest(value),{expires:now+120000});return {nonce:value,expires:now+120000,serverTime:now};
   },
   async exchange(idToken,nonce){
    if(typeof nonce!=="string"||! /^[A-Za-z0-9_-]{43}$/.test(nonce))throw Error("invalid nonce");
@@ -48,7 +48,7 @@ export function createLicenseSessions({verifyIdentity,clock=Date.now,limit=256})
    prune(sessions,now);if(sessions.size>=limit)throw Error("session capacity");
    const bearer=random(),expires=Math.min(verified.expires,now+900000);
    sessions.set(digest(bearer),{owner:verified.owner,expires});
-   return {bearer,owner:verified.owner,expires};
+   return {bearer,owner:verified.owner,expires,serverTime:now};
   },
   verifyBearer(value){
    if(typeof value!=="string"||! /^[A-Za-z0-9_-]{43}$/.test(value))return null;
