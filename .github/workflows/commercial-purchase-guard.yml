@@ -1,0 +1,125 @@
+name: Commercial RC - new purchase guards and unsigned compilation
+on:
+  push:
+    branches: [ci/ios-runtime-consolidation]
+    paths: ['.github/workflows/commercial-purchase-guard.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: cmf-commercial-purchase-guard
+  cancel-in-progress: false
+jobs:
+  new-guards:
+    if: github.ref == 'refs/heads/ci/ios-runtime-consolidation'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.2'
+      - name: Run new acknowledgement and purchase gate tests only
+        run: |
+          set -o pipefail
+          node --test native/validator/commercial-ack.test.mjs native/tests/purchase-guard.test.mjs | tee new-purchase-guards.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cmf-new-purchase-guard-results
+          path: new-purchase-guards.log
+  android-unsigned:
+    needs: new-guards
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      CMF_EDITION: commercial
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.2'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install Pillow==13.0.0
+      - name: Compile changed production bridge without signing or payment
+        working-directory: native
+        run: |
+          set -euo pipefail
+          npm ci --no-audit --no-fund
+          npm run android
+          cd android
+          ./gradlew --no-daemon :app:assembleRelease
+      - name: Verify isolation and unsigned artifact
+        run: |
+          set -euo pipefail
+          apk=native/android/app/build/outputs/apk/release/app-release-unsigned.apk
+          python native/inspect-commercial.py "$apk"
+          sha256sum "$apk" > android-commercial-sha256.txt
+          git rev-parse HEAD > source-sha.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cmf-commercial-guarded-android-unsigned
+          path: |
+            native/android/app/build/outputs/apk/release/app-release-unsigned.apk
+            android-commercial-sha256.txt
+            source-sha.txt
+          if-no-files-found: error
+  ios-unsigned:
+    needs: new-guards
+    runs-on: macos-26-intel
+    timeout-minutes: 35
+    env:
+      CMF_EDITION: commercial
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: sudo xcode-select -s /Applications/Xcode_26.3.app/Contents/Developer && xcodebuild -version
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.2'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install Pillow==13.0.0
+      - run: ruby -rxcodeproj -e 'puts Xcodeproj::VERSION' || gem install xcodeproj -v 1.28.1 --no-document --user-install
+      - name: Compile changed production bridge for iPhone without signing
+        working-directory: native
+        run: |
+          set -euo pipefail
+          npm ci --no-audit --no-fund
+          npm run ios
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build-ios-device CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+      - name: Verify isolation and unsigned device artifact
+        run: |
+          set -euo pipefail
+          app=native/build-ios-device/Build/Products/Release-iphoneos/App.app
+          python native/inspect-commercial.py "$app"
+          xcrun vtool -show-build "$app/App" | tee ios-device-build-platform.txt
+          grep -Eq 'platform[[:space:]]+IOS$' ios-device-build-platform.txt
+          if codesign -dv "$app" 2>/dev/null; then
+            echo "Unexpected signature"; exit 1
+          fi
+          test ! -f "$app/embedded.mobileprovision"
+          ditto -c -k --keepParent "$app" cmf-ios-guarded-unsigned.zip
+          shasum -a 256 cmf-ios-guarded-unsigned.zip > ios-commercial-sha256.txt
+          git rev-parse HEAD > source-sha.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cmf-commercial-guarded-ios-unsigned
+          path: |
+            cmf-ios-guarded-unsigned.zip
+            ios-device-build-platform.txt
+            ios-commercial-sha256.txt
+            source-sha.txt
+          if-no-files-found: error
