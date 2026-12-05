@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+umask 077
 [[ "$GITHUB_ACTIONS" == "true" && "$CMF_TEST_ONLY" == "1" ]]
 dir="$RUNNER_TEMP/cmf-native-identity"
 node scripts/tests/native-identity-fixture.mjs serve "$dir" > "$dir/server.log" 2>&1 &
@@ -12,7 +13,7 @@ cleanup(){
 trap cleanup EXIT
 ready=0
 for attempt in $(seq 1 30); do
-  code="$(curl -s --max-time 2 --cacert "$dir/tls.crt" -X POST -o /dev/null -w '%{http_code}' https://127.0.0.1:18765/challenge || true)"
+  code="$(curl -s --max-time 2 --cacert "$dir/tls.crt" -X POST -H 'Content-Type: application/json' --data '{}' -o /dev/null -w '%{http_code}' https://127.0.0.1:18765/challenge || true)"
   if [[ "$code" == "401" ]]; then ready=1; break; fi
   kill -0 "$pid"
   sleep 1

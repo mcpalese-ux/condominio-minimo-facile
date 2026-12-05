@@ -1,0 +1,102 @@
+name: Android commercial identity - new targeted integration
+on:
+  push:
+    branches: [ci/ios-runtime-consolidation]
+    paths:
+      - '.github/workflows/commercial-native-identity.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: cmf-commercial-native-identity
+  cancel-in-progress: false
+jobs:
+  android-identity:
+    if: github.ref == 'refs/heads/ci/ios-runtime-consolidation'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.2'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install Pillow==13.0.0
+      - name: Generate disposable TLS and issuer fixture and compile only app tests
+        env:
+          CMF_TEST_ONLY: '1'
+        run: |
+          set -euo pipefail
+          umask 077
+          dir="$RUNNER_TEMP/cmf-native-identity"
+          node scripts/tests/native-identity-fixture.mjs init "$dir"
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -sha256 -subj '/CN=127.0.0.1' -addext 'subjectAltName=IP:127.0.0.1' -addext 'basicConstraints=critical,CA:TRUE' -keyout "$dir/tls.key" -out "$dir/tls.crt" >/dev/null 2>&1
+          cd native
+          npm ci --no-audit --no-fund
+          CMF_EDITION=commercial npm run android
+          cd ..
+          python3 - <<'PY'
+          from pathlib import Path
+          import os, shutil
+          app=Path("native/android/app")
+          p=app/"src/main/java/it/condominiominimofacile/app/CMFOfflineEntitlement.java"
+          s=p.read_text()
+          anchor='private static final String TRUSTED_RSA_SPKI="";'
+          assert s.count(anchor)==1
+          p.write_text(s.replace(anchor,'static String TRUSTED_RSA_SPKI="";'))
+          java=app/"src/androidTest/java/it/condominiominimofacile/app"
+          java.mkdir(parents=True,exist_ok=True)
+          shutil.copyfile("scripts/tests/CMFNativeIdentityTest.java",java/"CMFNativeIdentityTest.java")
+          assets=app/"src/androidTest/assets"
+          assets.mkdir(parents=True,exist_ok=True)
+          fixture=Path(os.environ["RUNNER_TEMP"])/"cmf-native-identity"
+          for name in ("identity-fixture.json","tls.crt"):
+              shutil.copyfile(fixture/name,assets/name)
+          assert not (app/"src/main/assets/identity-fixture.json").exists()
+          assert not (app/"src/main/assets/tls.crt").exists()
+          assert 'usesCleartextTraffic="false"' in (app/"src/main/AndroidManifest.xml").read_text()
+          assert 'private static final String TRUSTED_RSA_SPKI="";' in Path("native/platform/CMFOfflineEntitlement.java").read_text()
+          provider=Path("native/platform/CMFGoogleCredentialProvider.java").read_text()
+          assert "private static final boolean REAL_AUTHENTICATION_ENABLED=false;" in provider
+          assert 'private static final String WEB_CLIENT_ID="";' in provider
+          assert 'private static final String VALIDATOR_ORIGIN="";' in provider
+          assert "private static final boolean REAL_PURCHASES_ENABLED=false;" in Path("native/platform/CMFCommercialEntitlements.java").read_text()
+          PY
+          cd native/android
+          ./gradlew --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Run only new native identity integration
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          CMF_TEST_ONLY: '1'
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          script: bash scripts/tests/run-native-identity.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cmf-native-identity-evidence
+          path: |
+            native/android/app/build/outputs/androidTest-results/connected/
+            native/android/app/build/reports/androidTests/connected/
+          if-no-files-found: warn
+      - name: Remove disposable fixtures
+        if: always()
+        run: |
+          rm -rf "$RUNNER_TEMP/cmf-native-identity"
+          rm -f native/android/app/src/androidTest/assets/identity-fixture.json native/android/app/src/androidTest/assets/tls.crt
