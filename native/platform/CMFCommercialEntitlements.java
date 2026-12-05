@@ -4,39 +4,118 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 import com.android.billingclient.api.*;
 import android.os.Handler;
 import android.os.Looper;
+import java.util.Collections;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 @CapacitorPlugin(name="CMFCommercialEntitlements")
 public class CMFCommercialEntitlements extends Plugin {
  private static final String PRODUCT="cmf_pro_lifetime";
- private JSObject snapshot(String status){
-  JSObject o=new JSObject();o.put("product",PRODUCT);o.put("platform","android");o.put("environment","production");boolean active=("verification-required".equals(status)||"unavailable".equals(status))&&new CMFOfflineEntitlement(getContext()).active();o.put("verified",active);o.put("pro",active);o.put("status",active?"purchased":status);return o;
+ // Source-level release gate; cannot be enabled by JS, a receipt or a backup.
+ private static final boolean REAL_PURCHASES_ENABLED=false;
+ private final AtomicBoolean busy=new AtomicBoolean(false);
+ // Future authenticated native account integration must supply this session.
+ // Deliberately unavailable, not an anonymous or fabricated account.
+ private static final class Session {
+  final String owner;
+  final CMFPlayProtocolClient validator;
+  Session(String owner,CMFPlayProtocolClient validator){this.owner=owner;this.validator=validator;}
  }
- @PluginMethod public void status(PluginCall c){query(c);}
- @PluginMethod public void restore(PluginCall c){query(c);}
- private void query(PluginCall c){
+ private Session authenticatedSession(){return null;}
+ private JSObject snapshot(String status){
+  JSObject o=new JSObject();o.put("product",PRODUCT);o.put("platform","android");o.put("environment","production");
+  boolean pro="purchased".equals(status);
+  o.put("verified",pro);o.put("pro",pro);o.put("status",status);return o;
+ }
+ @PluginMethod public void status(PluginCall c){query(c,false);}
+ @PluginMethod public void restore(PluginCall c){query(c,false);}
+ @PluginMethod public void purchase(PluginCall c){
+  if(!REAL_PURCHASES_ENABLED){c.reject("Acquisti commerciali disabilitati.");return;}
+  query(c,true);
+ }
+ private void query(PluginCall call,boolean buy){
+  final Session session=authenticatedSession();
+  if(buy&&(session==null||session.validator==null||!session.owner.matches("[a-f0-9]{64}"))){call.reject("Sessione licenza non configurata.");return;}
+  if(!busy.compareAndSet(false,true)){call.reject("Operazione già in corso.");return;}
   Handler handler=new Handler(Looper.getMainLooper());
   handler.post(()->{
-   AtomicBoolean done=new AtomicBoolean(false);
-   BillingClient client=BillingClient.newBuilder(getContext()).setListener((r,p)->{}).enablePendingPurchases(PendingPurchasesParams.newBuilder().enableOneTimeProducts().build()).build();
+   AtomicBoolean done=new AtomicBoolean(false),verifying=new AtomicBoolean(false);
+   final BillingClient[] ref=new BillingClient[1];
+   final Runnable[] timeout=new Runnable[1];
    java.util.function.Consumer<String> finish=(status)->{
-    if(done.compareAndSet(false,true)){client.endConnection();c.resolve(snapshot(status));}
+    if(done.compareAndSet(false,true)){
+     if(timeout[0]!=null)handler.removeCallbacks(timeout[0]);
+     if(ref[0]!=null)ref[0].endConnection();
+     busy.set(false);call.resolve(snapshot(status));
+    }
    };
-   handler.postDelayed(()->finish.accept("unavailable"),15000);
+   java.util.function.Consumer<List<Purchase>> check=(purchases)->{
+    if(done.get())return;
+    boolean pending=false;
+    Purchase chosen=null;
+    for(Purchase p:purchases)if(p.getProducts().contains(PRODUCT)){
+     if(p.getPurchaseState()==Purchase.PurchaseState.PURCHASED){
+      if(chosen!=null){finish.accept("verification-required");return;}
+      chosen=p;
+     }else if(p.getPurchaseState()==Purchase.PurchaseState.PENDING)pending=true;
+    }
+    if(chosen==null){finish.accept(pending?"pending":"none");return;}
+    if(session==null||session.validator==null){finish.accept("verification-required");return;}
+    if(!verifying.compareAndSet(false,true))return;
+    final String token=chosen.getPurchaseToken();
+    // Never return token or authenticated owner to JS. Do not trust an unscoped cache.
+    new Thread(()->{
+     String result;
+     try {result=session.validator.refresh(session.owner,token);}
+     catch(Exception failure){result="verification-required";}
+     final String status=result;
+     handler.post(()->finish.accept(status));
+    },"cmf-license-verification").start();
+   };
    try {
+    BillingClient client=BillingClient.newBuilder(getContext()).setListener((r,p)->{
+     if(done.get()||!buy)return;
+     int code=r.getResponseCode();
+     if(code==BillingClient.BillingResponseCode.USER_CANCELED){finish.accept("cancelled");return;}
+     if(code==BillingClient.BillingResponseCode.ITEM_ALREADY_OWNED){
+      ref[0].queryPurchasesAsync(QueryPurchasesParams.newBuilder().setProductType(BillingClient.ProductType.INAPP).build(),
+       (billing,purchases)->{if(billing.getResponseCode()==BillingClient.BillingResponseCode.OK)check.accept(purchases);else finish.accept("unavailable");});return;
+     }
+     if(code!=BillingClient.BillingResponseCode.OK||p==null){finish.accept("unavailable");return;}
+     check.accept(p);
+    }).enablePendingPurchases(PendingPurchasesParams.newBuilder().enableOneTimeProducts().build()).build();
+    ref[0]=client;
+    timeout[0]=()->finish.accept("unavailable");
+    handler.postDelayed(timeout[0],buy?300000L:30000L);
     client.startConnection(new BillingClientStateListener(){
      @Override public void onBillingServiceDisconnected(){finish.accept("unavailable");}
      @Override public void onBillingSetupFinished(BillingResult result){
       if(done.get())return;
       if(result.getResponseCode()!=BillingClient.BillingResponseCode.OK){finish.accept("unavailable");return;}
       client.queryPurchasesAsync(QueryPurchasesParams.newBuilder().setProductType(BillingClient.ProductType.INAPP).build(),(billing,purchases)->{
+       if(done.get())return;
        if(billing.getResponseCode()!=BillingClient.BillingResponseCode.OK){finish.accept("unavailable");return;}
-       boolean pending=false;
-       for(Purchase p:purchases)if(p.getProducts().contains(PRODUCT)){
-        if(p.getPurchaseState()==Purchase.PurchaseState.PURCHASED){finish.accept("verification-required");return;}
-        if(p.getPurchaseState()==Purchase.PurchaseState.PENDING)pending=true;
-       }
-       finish.accept(pending?"pending":"none");
+       boolean owned=false;for(Purchase p:purchases)if(p.getProducts().contains(PRODUCT))owned=true;
+       if(!buy||owned){check.accept(purchases);return;}
+       if(!REAL_PURCHASES_ENABLED||session==null){finish.accept("unavailable");return;}
+       QueryProductDetailsParams.Product product=QueryProductDetailsParams.Product.newBuilder().setProductId(PRODUCT).setProductType(BillingClient.ProductType.INAPP).build();
+       client.queryProductDetailsAsync(QueryProductDetailsParams.newBuilder().setProductList(Collections.singletonList(product)).build(),(detailsResult,details)->{
+        if(done.get())return;
+        if(detailsResult.getResponseCode()!=BillingClient.BillingResponseCode.OK){finish.accept("unavailable");return;}
+        List<ProductDetails> products=details.getProductDetailsList();
+        if(products.size()!=1||!PRODUCT.equals(products.get(0).getProductId())){finish.accept("unavailable");return;}
+        ProductDetails item=products.get(0);
+        List<ProductDetails.OneTimePurchaseOfferDetails> offers=item.getOneTimePurchaseOfferDetailsList();
+        // No guessed offer or price. Multi-offer selection requires explicit store configuration.
+        if(offers==null||offers.size()!=1||offers.get(0).getOfferToken().isEmpty()){finish.accept("unavailable");return;}
+        BillingFlowParams.ProductDetailsParams selected=BillingFlowParams.ProductDetailsParams.newBuilder().setProductDetails(item).setOfferToken(offers.get(0).getOfferToken()).build();
+        handler.post(()->{
+         if(done.get()||!REAL_PURCHASES_ENABLED||getActivity()==null||getActivity().isFinishing()){finish.accept("unavailable");return;}
+         BillingResult launched=client.launchBillingFlow(getActivity(),BillingFlowParams.newBuilder()
+           .setProductDetailsParamsList(Collections.singletonList(selected)).setObfuscatedAccountId(session.owner).build());
+         if(launched.getResponseCode()!=BillingClient.BillingResponseCode.OK)finish.accept("unavailable");
+        });
+       });
       });
      }
     });
