@@ -5,6 +5,8 @@ on:
     branches: [main, ci/ios-runtime-consolidation]
     paths:
       - 'native/**'
+      - '!native/validator/**'
+      - '!native/**/*.md'
       - 'index.html'
       - '.github/workflows/native-runtime.yml'
 concurrency:
