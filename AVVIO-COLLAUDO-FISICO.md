@@ -87,3 +87,6 @@ Verbale: data/ora, piattaforma, modello, versione OS, commit sorgenti, hash lock
 - Apple, Developer Mode: https://developer.apple.com/documentation/xcode/enabling-developer-mode-on-a-device/
 - Apple, StoreKit locale: https://developer.apple.com/documentation/xcode/setting-up-storekit-testing-in-xcode
 - Android, ADB: https://developer.android.com/tools/adb?hl=it
+
+## Distinzione baseline commerciale — 5 dicembre
+Il nuovo artefatto iOS Release unsigned 15918158899 (run 47486860166, source 4cf2ce9, build 1.0 (1)) è diverso dalla baseline Debug gratuita sopra. SHA256 ZIP esterno b057a40a1bb95dc32f40ed58023e6d960dd32da3df5115beb15eb9715436217f. Non è installabile senza firma e non sostituisce F01–F27. Per il primo collaudo gratuito continuano a valere le istruzioni Debug già predisposte; non disinstallare l'app o sovrascrivere dati. Il nuovo AAB commerciale, se prodotto, è unsigned, non adatto a installazione fisica o invio allo store.
