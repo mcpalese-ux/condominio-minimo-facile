@@ -1,0 +1,33 @@
+[Unit]
+Description=Condominio Minimo Facile - isolated synthetic license validator
+ConditionPathExists=/etc/cmf-validator-test/allow-local-test
+After=network.target
+
+[Service]
+Type=simple
+DynamicUser=yes
+StateDirectory=cmf-validator-test
+StateDirectoryMode=0700
+WorkingDirectory=/opt/cmf-validator-test
+Environment=CMF_MODE=test-only
+LoadCredential=vault.key:/etc/cmf-validator-test/credentials/vault.key
+LoadCredential=issuer.pem:/etc/cmf-validator-test/credentials/issuer.pem
+LoadCredential=fixture.json:/etc/cmf-validator-test/credentials/fixture.json
+ExecStart=/usr/bin/node /opt/cmf-validator-test/native/validator/local-service.mjs
+Restart=no
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=
+IPAddressDeny=any
+IPAddressAllow=localhost
+TimeoutStopSec=30
+# Intentionally static: no Install section, no automatic enable or public listener.

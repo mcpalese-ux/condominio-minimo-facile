@@ -44,7 +44,7 @@ export function createLicenseSessions({verifyIdentity,clock=Date.now,limit=256})
    const k=digest(nonce),entry=nonces.get(k);nonces.delete(k);
    if(!entry||entry.expires<=clock())throw Error("expired or used nonce");
    const verified=await verifyIdentity(idToken,nonce),now=clock();
-   if(!/^[a-f0-9]{64}$/.test(verified?.owner||"")||!Number.isSafeInteger(verified?.expires)||verified.expires<=now)throw Error("invalid identity");
+   if(entry.expires<=now||!/^[a-f0-9]{64}$/.test(verified?.owner||"")||!Number.isSafeInteger(verified?.expires)||verified.expires<=now)throw Error("invalid identity");
    prune(sessions,now);if(sessions.size>=limit)throw Error("session capacity");
    const bearer=random(),expires=Math.min(verified.expires,now+900000);
    sessions.set(digest(bearer),{owner:verified.owner,expires});
