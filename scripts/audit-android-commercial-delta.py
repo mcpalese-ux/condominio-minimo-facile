@@ -22,7 +22,7 @@ def digest(path):
 def save(name, value):
     (OUT / name).write_text(json.dumps(value, indent=2, sort_keys=True) + "\n")
 assert digest(BASE) == "4f31e9443d1db3f38a45b2309ae68e3ea5dadd9a87365185eac0c86d2c5da3d8"
-assert digest(pathlib.Path("candidate/native/package-lock.json")) == LOCK
+assert json.loads(pathlib.Path("evidence/candidate/distribution-manifest.json").read_text())["lockfileSha256"] == LOCK
 old = {r["name"]:r["version"] for r in json.loads(BASE.read_text()) if r["ecosystem"] == "Maven"}
 assert len(old) == 68
 current = json.loads((OUT/"release-inventory.json").read_text())
@@ -79,10 +79,11 @@ save("advisories.json",advisories)
 
 GOOGLE="https://dl.google.com/dl/android/maven2/"
 CENTRAL="https://repo.maven.apache.org/maven2/"
+CENTRAL_ALT="https://repo1.maven.org/maven2/"
 def pom(g,a,v):
     assert all(valid(x) for x in (g,a,v))
     path=f"{g.replace('.','/')}/{a}/{v}/{a}-{v}.pom"
-    bases=[GOOGLE,CENTRAL] if g.startswith(("androidx.","com.google.android.","com.google.firebase","com.android.")) else [CENTRAL,GOOGLE]
+    bases=[GOOGLE,CENTRAL,CENTRAL_ALT] if g.startswith(("androidx.","com.google.android.","com.google.firebase","com.android.")) else [CENTRAL,CENTRAL_ALT,GOOGLE]
     errors=[]
     for base in bases:
         try: return ET.fromstring(request(base+path)),base+path
@@ -119,7 +120,7 @@ summary={
     "reviewedAtUTC":datetime.datetime.now(datetime.timezone.utc).isoformat(),
     "source":SOURCE,"npmLockSha256":LOCK,
     "baseline":{"run":47366399456,"artifact":15857375722,"mavenCoordinates":len(old),"scope":"previous Debug runtime"},
-    "currentScope":"re-resolved commercial releaseRuntimeClasspath Maven components; includes metadata-only BOMs",
+    "currentScope":"Maven coordinates embedded by AGP in the verified commercial AAB",
     "currentCoordinates":len(current),"new":sum(r["change"]=="new" for r in delta),
     "changed":sum(r["change"]=="version-changed" for r in delta),
     "unchangedExcluded":len(unchanged),"absentFromRelease":len(removed),
@@ -128,7 +129,7 @@ summary={
     "paginationPending":sum(r["paginationPending"] for r in matches),
     "licensesDeclared":sum(r["status"]=="declared" for r in license_rows),
     "licenseManualReview":sum(r["status"]!="declared" for r in license_rows),
-    "limitations":"Delta vs earlier Debug graph; release-specific changes also included. No repeat checks on unchanged versions, no binary SBOM equivalence claim, no build-plugin/SDK audit or legal clearance. OSV absence is not a guarantee. Review actual license terms/NOTICE before publication."
+    "limitations":"Delta vs earlier Debug graph; release-specific changes also included. AGP embedded dependency inventory, not bytecode-derived SBOM. No repeat checks on unchanged versions, no build-plugin/SDK audit or legal clearance. OSV absence is not a guarantee. Review actual license terms/NOTICE before publication."
 }
 save("summary.json",summary)
 print(json.dumps(summary,indent=2))

@@ -14,15 +14,10 @@ jobs:
   audit-delta:
     if: github.ref == 'refs/heads/ci/ios-runtime-consolidation'
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
         with:
-          persist-credentials: false
-      - uses: actions/checkout@v4
-        with:
-          ref: b0bdf54a2ee45d0d3d87f882285c8f72f753fa41
-          path: candidate
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
@@ -30,39 +25,14 @@ jobs:
           run-id: 47366399456
           github-token: ${{ secrets.GITHUB_TOKEN }}
           path: evidence/baseline
-      - uses: actions/setup-node@v4
+      - uses: actions/download-artifact@v4
         with:
-          node-version: '22.23.2'
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '21'
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - name: Prepare disposable commercial project only
-        env:
-          CMF_EDITION: commercial
-        run: |
-          set -euo pipefail
-          test "$(git -C candidate rev-parse HEAD)" = "b0bdf54a2ee45d0d3d87f882285c8f72f753fa41"
-          python -m pip install Pillow==13.0.0
-          cd candidate/native
-          npm ci --no-audit --no-fund
-          npm run android
-      - name: Resolve release runtime coordinates without build or tests
-        run: |
-          set -euo pipefail
-          mkdir -p android-delta-audit
-          cd candidate/native/android
-          for attempt in 1 2; do
-            if ./gradlew --no-daemon --max-workers=2 -I "$GITHUB_WORKSPACE/scripts/android-release-delta.init.gradle" :app:cmfAuditReleaseRuntime -PcmfAuditOutput="$GITHUB_WORKSPACE/android-delta-audit/release-inventory.json" 2>&1 | tee "$RUNNER_TEMP/cmf-resolution.log"; then
-              break
-            fi
-            if [[ "$attempt" == 2 ]] || ! grep -Eq 'status code (429|502|503|504)|Read timed out|Connection timed out' "$RUNNER_TEMP/cmf-resolution.log"; then exit 1; fi
-            sleep 30
-          done
-          test -s "$GITHUB_WORKSPACE/android-delta-audit/release-inventory.json"
+          name: cmf-1.0-android-account-recovery-aab-unsigned
+          run-id: 47551395009
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: evidence/candidate
+      - name: Extract inventory from verified AAB (no Gradle or builds)
+        run: python3 scripts/extract-android-aab-inventory.py
       - name: Review only new or version-changed Maven coordinates
         run: python3 scripts/audit-android-commercial-delta.py
       - uses: actions/upload-artifact@v4
